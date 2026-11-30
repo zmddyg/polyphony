@@ -6,11 +6,15 @@ import { icon, esc, viewStyles } from './ui.mjs';
 const app = document.querySelector('#app');
 const overlays = document.querySelector('#overlays');
 const liveMessage = document.querySelector('#toast');
-const titles = {materials:'课件活化',desk:'智慧讲台',lab:'交互模组库',system:'Harness 架构与接口协议',workshop:'独立互动',replay:'学情复盘',student:'学生端',stage:'投影',remote:'手机遥控'};
+const titles = {materials:'备课中心',desk:'教师控制台',lab:'交互模组库（高级）',system:'技术架构与说明（高级）',workshop:'单题快闪设计（高级）',replay:'课后复盘',student:'学生端',stage:'投影端',remote:'手机遥控'};
 const teacherViews = ['materials','desk','lab','workshop','replay','system'];
 let teacherExtension = null;
 let view = 'materials';
 let labTab = null;
+
+const PREFS_KEY = 'polyphony.ui.prefs.v1';
+const defaultPrefs = { showAdvancedPrepLogs: false, showRehearsalTools: false, reducedMotion: false };
+let uiPrefs = null;
 
 let session, unsubscribe, offStatus, cleanup, toastTimer, restoreFocus;
 let pendingPage, lectureKeyboard, qrScript, mountedPage;
@@ -25,6 +29,25 @@ const roleFor = v => v === 'stage' || v === 'student' ? v : 'teacher';
 const brand = '<img class="shell-brand-mark" src="./assets/mark.svg" alt="" width="40" height="40"><span class="shell-brand-name"><b>共演智课</b><span>Polyphony</span></span>';
 const readStorage = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
 const writeStorage = (key, value) => { try { localStorage.setItem(key,JSON.stringify(value)); } catch { /* Browser storage may be full. */ } };
+
+function getPrefs() {
+  if (!uiPrefs) {
+    uiPrefs = { ...defaultPrefs, ...readStorage(PREFS_KEY, {}) };
+    document.documentElement.classList.toggle('still', Boolean(uiPrefs.reducedMotion));
+  }
+  return uiPrefs;
+}
+
+function setPrefs(patch) {
+  uiPrefs = { ...getPrefs(), ...patch };
+  writeStorage(PREFS_KEY, uiPrefs);
+  document.documentElement.classList.toggle('still', Boolean(uiPrefs.reducedMotion));
+  if (session && roleFor(view) === 'teacher') {
+    paintShellStatus();
+    if (view === 'materials' || view === 'desk') paintPage();
+  }
+  return uiPrefs;
+}
 
 function toast(message) {
   clearTimeout(toastTimer);
@@ -336,16 +359,79 @@ function navLink(name, glyph) {
 function paintShellStatus() {
   const capsule = app.querySelector('[data-api-status]');
   const summary = session.providerSummary;
-  if (capsule) capsule.textContent = summary?.configured ? summary.model ?? '主模型已配置' :
-    summary?.fastConfigured ? '快速决策模型已配置' : '未配密钥 · 本地编排就绪';
+  if (capsule) capsule.textContent = summary?.configured ? (summary.model ?? '已连接 AI 模型') :
+    summary?.fastConfigured ? '已连接快速模型' : '本地离线模式（未配密钥）';
   const status = app.querySelector('[data-shell-status]');
   if (!status) return;
   const local = session.mode === 'local';
   const connected = session.connected !== false;
-  const label = local ? '本机课堂' : connected ? '已连接' : '正在连接课堂…';
+  const label = local ? '本机单机模式' : connected ? '联机已连接' : '正在连接课堂…';
   const mode = status.querySelector('[data-mode]');
   if (mode.textContent !== label) mode.textContent = label;
   status.dataset.connection = local ? 'local' : connected ? 'online' : 'pending';
+}
+
+function settingsDialog() {
+  const prefs = getPrefs();
+  const summary = session.providerSummary;
+  const apiText = summary?.configured ? `已连接：${summary.model ?? '主模型'}` :
+    summary?.fastConfigured ? '已连接快速辅助模型' : '当前使用本地离线编排（无需密钥也能正常备课）';
+  const dialog = modal('课堂设置', `
+    <div class="settings-hub">
+      <section class="settings-group">
+        <h3>AI 模型连接</h3>
+        <p class="settings-note">${esc(apiText)}</p>
+        <div class="settings-row-actions">
+          <button type="button" class="plain-button" data-api-hub>配置 AI 模型接口</button>
+        </div>
+      </section>
+      <section class="settings-group">
+        <h3>课堂与设备</h3>
+        <div class="settings-row-actions">
+          <button type="button" class="plain-button" data-settings-rooms>历史课堂记录</button>
+          ${classroomStarted ? '<button type="button" class="plain-button" data-settings-remote>教师手机遥控配对</button>' : ''}
+        </div>
+        <label class="settings-toggle">
+          <input type="checkbox" data-pref="reducedMotion" ${prefs.reducedMotion ? 'checked' : ''}>
+          <span><b>减少界面动效</b><small>关闭翻页和卡片过渡动画，适合老旧电脑或偏好静态画面的场景。</small></span>
+        </label>
+      </section>
+      <section class="settings-group settings-group--advanced">
+        <h3>高级与调试工具 <small>上课默认隐藏</small></h3>
+        <label class="settings-toggle">
+          <input type="checkbox" data-pref="showAdvancedPrepLogs" ${prefs.showAdvancedPrepLogs ? 'checked' : ''}>
+          <span><b>备课页显示 AI 编排详细日志</b><small>展开底层五阶段编排看板与工具调用轨迹，便于核查生成细节。</small></span>
+        </label>
+        <label class="settings-toggle">
+          <input type="checkbox" data-pref="showRehearsalTools" ${prefs.showRehearsalTools ? 'checked' : ''}>
+          <span><b>控制台显示模拟演练工具</b><small>在控制台底部常驻「注入模拟作答」和「重置本页互动」，方便课前彩排。</small></span>
+        </label>
+        <div class="settings-advanced-links">
+          <button type="button" class="plain-button" data-settings-nav="lab">交互模组库</button>
+          <button type="button" class="plain-button" data-settings-nav="workshop">单题快闪设计</button>
+          <button type="button" class="plain-button" data-settings-nav="system">技术架构说明</button>
+        </div>
+      </section>
+    </div>`);
+  dialog.querySelector('[data-api-hub]').onclick = () => modelApiDialog(() => {
+    paintShellStatus();
+    if (view === 'desk' && session.state.lecture) paintPage();
+  });
+  dialog.querySelector('[data-settings-rooms]').onclick = () => roomChooser();
+  dialog.querySelector('[data-settings-remote]')?.addEventListener('click', () => { closeModal(); void remotePair(); });
+  dialog.querySelectorAll('[data-pref]').forEach(input => {
+    input.onchange = () => {
+      setPrefs({ [input.dataset.pref]: input.checked });
+      if (view === 'materials') {
+        clearPage();
+        paintPage();
+      }
+      toast('设置已更新');
+    };
+  });
+  dialog.querySelectorAll('[data-settings-nav]').forEach(btn => {
+    btn.onclick = () => go(btn.dataset.settingsNav);
+  });
 }
 
 function paintShell() {
@@ -358,14 +444,18 @@ function paintShell() {
     return;
   }
 
+  const isConsole = view === 'desk';
   app.innerHTML = `<div class="workspace shell-workspace"><a class="shell-skip" href="#surface">跳到页面内容</a>
     <aside id="rail" class="shell-rail" aria-label="教师导航">
-      <div class="shell-brand-row"><a class="shell-brand" href="?view=materials&amp;room=${esc(session.code)}" data-nav="materials" aria-label="共演智课 · 备课">${brand}</a>
+      <div class="shell-brand-row"><a class="shell-brand" href="?view=materials&amp;room=${esc(session.code)}" data-nav="materials" aria-label="共演智课 · 备课中心">${brand}</a>
         <button type="button" class="shell-drawer-close" data-rail-close aria-label="收起导航">${icon('close',20)}</button></div>
-      <nav class="shell-nav" aria-label="教师工作区"><div class="shell-nav-group">
-        ${navLink('materials','book')}${navLink('desk','desk')}${navLink('lab','lab')}${navLink('replay','replay')}
+      <nav class="shell-nav" aria-label="主教学流程"><div class="shell-nav-group">
+        ${navLink('materials','book')}${navLink('desk','desk')}${navLink('replay','replay')}
       </div></nav>
-      <div class="shell-rail-footer"><div class="shell-secondary-nav">${navLink('system','network')}</div><div class="shell-connection" data-shell-status role="status"><i aria-hidden="true"></i><span data-mode></span></div></div>
+      <div class="shell-rail-footer">
+        <button type="button" class="shell-nav-link shell-settings-trigger" data-settings-open>${icon('settings',18)}<span>设置与高级工具</span></button>
+        <div class="shell-connection" data-shell-status role="status"><i aria-hidden="true"></i><span data-mode></span></div>
+      </div>
     </aside>
     <button type="button" class="shell-scrim" data-rail-close tabindex="-1" aria-label="收起导航"></button>
     <div class="shell-main"><header class="shell-header"><div class="shell-header-inner">
@@ -373,11 +463,14 @@ function paintShell() {
         <button type="button" class="shell-drawer-open" data-rail-open aria-label="展开导航" aria-controls="rail" aria-expanded="false">${icon('menu',21)}</button>
         <strong class="shell-current">${titles[view]}</strong>
       </div>
+      <nav class="surface-switcher" aria-label="三端视图切换">
+        <button type="button" data-surface-console aria-pressed="${isConsole}">${icon('desk',15)}<span>控制台</span></button>
+        <button type="button" data-projector title="在新窗口打开教室投影大屏">${icon('monitor',15)}<span>投影端</span>${icon('arrow-up-right',13)}</button>
+        <button type="button" data-student title="在新窗口打开学生手机端">${icon('smartphone',15)}<span>学生端</span>${icon('arrow-up-right',13)}</button>
+      </nav>
       <div class="shell-header-actions">
-        <button type="button" class="v3-api-button" data-api-hub aria-haspopup="dialog">🔌 模型 API <small data-api-status></small></button>
-        ${classroomStarted ? '<button type="button" class="shell-room-button" data-projector>投影大屏</button><button type="button" class="shell-room-button" data-student>学生端</button><button type="button" class="shell-room-button" data-remote-pair>手机遥控</button>' : ''}
-        <button type="button" class="shell-room-button" data-invite>课堂码</button>
-        <button type="button" class="shell-room-button" data-rooms aria-haspopup="dialog">课堂记录</button>
+        <button type="button" class="shell-room-button" data-invite>${icon('scan',15)}<span>课堂码</span></button>
+        <button type="button" class="shell-room-button shell-settings-btn" data-settings-open aria-haspopup="dialog">${icon('settings',15)}<span>设置</span></button>
       </div>
     </div></header><main id="surface" class="content shell-content" tabindex="-1"></main></div></div>`;
 
@@ -388,15 +481,13 @@ function paintShell() {
   };
   app.querySelector('[data-rail-open]').onclick = () => setRail(true);
   for (const button of app.querySelectorAll('[data-rail-close]')) button.onclick = () => setRail(false);
-  app.querySelector('[data-rooms]')?.addEventListener('click', roomChooser);
-  app.querySelector('[data-api-hub]').onclick = () => modelApiDialog(() => {
-    paintShellStatus();
-    if (view === 'desk' && session.state.lecture) paintPage();
+  app.querySelector('[data-surface-console]')?.addEventListener('click', () => {
+    if (view !== 'desk') go('desk');
   });
   app.querySelector('[data-projector]')?.addEventListener('click',()=>openSurface('stage'));
   app.querySelector('[data-student]')?.addEventListener('click',()=>openSurface('student'));
   app.querySelector('[data-invite]')?.addEventListener('click',invite);
-  app.querySelector('[data-remote-pair]')?.addEventListener('click', remotePair);
+  for (const btn of app.querySelectorAll('[data-settings-open]')) btn.onclick = () => settingsDialog();
   teacherExtension?.mountHeader?.(app.querySelector('.shell-header-actions'), context, openMaterialFile);
   paintShellStatus();
   setRail(false, false);
@@ -484,6 +575,7 @@ async function startLecture(lecture, { experiment = false, initialSplit = false,
 function context(active = session, surface = view) {
   const snapshot = active.state;
   return {state:snapshot,mode:active.mode,connected:active.connected,remote:surface==='remote',participantId:active.participantId,tab:labTab,esc,icon,toast,copy,go,invite,open:openSurface,url:v=>active.url(v),
+    prefs: getPrefs(), setPrefs, openSettings: settingsDialog,
     demonstration: Boolean(teacherExtension) && surface !== 'materials', configureModel: modelApiDialog,
     initialSplit: surface === 'desk' && active.code === initialSplitRoom,
     remotePair: active.mode === 'server' ? remotePair : null,
@@ -525,29 +617,32 @@ function context(active = session, surface = view) {
 function modelApiDialog(onUpdate) {
   const active = session;
   const summary = active.providerSummary ?? {};
-  const outputOptions = '<option value="json_object">JSON Object（通用兼容）</option><option value="json_schema">JSON Schema（严格结构）</option><option value="text">Text JSON（兼容网关）</option>';
-  const dialog = modal('模型设置', `<p class="dialog-intro">通过兼容 Chat Completions 的网关连接模型。</p>
+  const outputOptions = '<option value="json_object">标准格式（推荐，通用兼容）</option><option value="json_schema">严格结构模式</option><option value="text">纯文本兼容模式</option>';
+  const dialog = modal('连接 AI 备课模型', `<p class="dialog-intro">填入模型接口即可启用 AI 自动备课与课堂难点提示；不配置也可直接使用本地离线模式。</p>
     <form class="v3-provider-form" autocomplete="off">
-      <label>预设端点<select name="preset"><option value="custom">自定义 / 校园网关</option><option value="openai">OpenAI</option><option value="deepseek">DeepSeek</option><option value="qwen">Qwen</option><option value="gemini">Gemini（兼容协议）</option></select></label>
-      <label>Base URL<input type="url" name="baseUrl" maxlength="8000" placeholder="https://gateway.example.edu/v1"></label>
-      <label>Model<input name="model" maxlength="8000" value="${esc(summary.model ?? '')}" placeholder="主生成模型"></label>
-      <label>API Key<input type="password" name="key" maxlength="8000" autocomplete="new-password" placeholder="${summary.configured ? '留空使用当前会话的主密钥' : '主模型密钥'}"></label>
-      <label>输出模式<select name="outputMode">${outputOptions}</select></label>
-      <fieldset class="fast-provider-settings">
-        <legend>⚡ 快速决策模型</legend>
-        <div class="fast-provider-grid">
-          <label>快速模型名<input name="fastModel" maxlength="8000" placeholder="填写模型名启用"></label>
-          <label>快速模型地址<input type="url" name="fastBaseUrl" maxlength="8000" placeholder="留空沿用当前地址或主模型地址"></label>
-          <label>快速模型密钥<input type="password" name="fastKey" maxlength="8000" autocomplete="new-password" placeholder="同源可留空，独立网关请填写"></label>
-          <label>快速模型输出模式<select name="fastOutputMode"><option value="">沿用当前设置</option><option value="inherit">继承主模型</option>${outputOptions}</select></label>
-        </div>
-        <div class="fast-provider-actions"><span data-fast-provider-status></span>
-          <button class="v3-subtle" type="button" data-provider-fast-test>测试快速模型连通性</button>
-          <button class="v3-subtle" type="button" data-provider-fast-disable>关闭快速模型</button>
-        </div>
-      </fieldset>
-      <p class="v3-secret-note">主模型和快速模型的密钥仅在当前${active.mode === 'local' ? '页面' : '服务进程'}的内存中使用。</p>
-      <div class="v3-dialog-actions"><button class="v3-subtle" type="button" data-provider-clear>清除配置</button><button class="v3-subtle" type="button" data-provider-test>测试连接</button><button class="v3-primary" type="submit">保存至当前会话</button></div>
+      <label>常用平台预设<select name="preset"><option value="custom">自定义 / 校园网接口</option><option value="openai">OpenAI</option><option value="deepseek">DeepSeek</option><option value="qwen">通义千问 Qwen</option><option value="gemini">Gemini</option></select></label>
+      <label>接口地址<input type="url" name="baseUrl" maxlength="8000" placeholder="https://api.example.com/v1"></label>
+      <label>主备课模型名称<input name="model" maxlength="8000" value="${esc(summary.model ?? '')}" placeholder="例如：qwen-plus / deepseek-v4-pro"></label>
+      <label>访问密钥（API Key）<input type="password" name="key" maxlength="8000" autocomplete="new-password" placeholder="${summary.configured ? '留空沿用当前已填密钥' : '粘贴你的密钥'}"></label>
+      <label>返回格式<select name="outputMode">${outputOptions}</select></label>
+      <details class="prep-options">
+        <summary>可选：配置快速辅助模型（用于课中快速归纳）</summary>
+        <fieldset class="fast-provider-settings">
+          <legend>快速辅助模型</legend>
+          <div class="fast-provider-grid">
+            <label>快速模型名称<input name="fastModel" maxlength="8000" placeholder="填写模型名即可启用"></label>
+            <label>快速模型地址<input type="url" name="fastBaseUrl" maxlength="8000" placeholder="留空沿用主模型地址"></label>
+            <label>快速模型密钥<input type="password" name="fastKey" maxlength="8000" autocomplete="new-password" placeholder="同平台可留空"></label>
+            <label>快速模型格式<select name="fastOutputMode"><option value="">沿用当前设置</option><option value="inherit">与主模型一致</option>${outputOptions}</select></label>
+          </div>
+          <div class="fast-provider-actions"><span data-fast-provider-status></span>
+            <button class="v3-subtle" type="button" data-provider-fast-test>测试快速模型</button>
+            <button class="v3-subtle" type="button" data-provider-fast-disable>停用快速模型</button>
+          </div>
+        </fieldset>
+      </details>
+      <p class="v3-secret-note">密钥仅保存在当前${active.mode === 'local' ? '浏览器页面' : '服务'}内存中，关闭后自动清除。</p>
+      <div class="v3-dialog-actions"><button class="v3-subtle" type="button" data-provider-clear>清除配置</button><button class="v3-subtle" type="button" data-provider-test>测试连接</button><button class="v3-primary" type="submit">保存设置</button></div>
       <p role="status" data-provider-feedback></p>
     </form>`);
   const form = dialog.querySelector('form');
@@ -760,13 +855,19 @@ function errorPage(message, code) {
   }
   const role = roleFor(view);
   const entry = {
-    teacher: { kind:'教师端', symbol:'desk', title:'打开教师工作区', hint:'请使用创建课堂时的浏览器来重新连接。', action:'打开工作区' },
-    stage: { kind:'投影端', symbol:'monitor', title:'连接投影大屏', hint:'输入教师提供的课堂码，将课堂画面投到大屏。', action:'连接投影' },
-    student: { kind:'学生端', symbol:'smartphone', title:'加入共演课堂', hint:'输入教师提供的课堂码，进入本节课。', action:'加入课堂' },
+    teacher: { kind:'教师控制台', symbol:'desk', title:'进入教师控制台', hint:'使用创建课堂的浏览器即可恢复控场，或直接开启新课堂。', action:'打开控制台' },
+    stage: { kind:'教室投影端', symbol:'monitor', title:'连接教室投影大屏', hint:'输入老师提供的 6 位课堂码，即可在大屏同步展示本节课。', action:'打开投影大屏' },
+    student: { kind:'学生加入端', symbol:'smartphone', title:'加入互动课堂', hint:'输入老师提供的 6 位课堂码，跟着课件一起参与答题。', action:'进入课堂' },
   }[role];
   const recent = role === 'teacher' && recentRooms().find(item => item.code !== code);
+  const roleSwitch = `<nav class="shell-entry-roles" aria-label="切换登录身份">
+    <a href="?view=materials" ${role === 'teacher' ? 'aria-current="page"' : ''}>教师控制台</a>
+    <a href="?view=stage${code ? '&amp;room=' + esc(code) : ''}" ${role === 'stage' ? 'aria-current="page"' : ''}>投影端</a>
+    <a href="?view=student${code ? '&amp;room=' + esc(code) : ''}" ${role === 'student' ? 'aria-current="page"' : ''}>学生端</a>
+  </nav>`;
   app.innerHTML = '<main class="shell-entry" aria-labelledby="shell-entry-title"><div class="shell-entry-card">'+
     '<div class="shell-entry-top"><div class="shell-brand">'+brand+'</div><span class="shell-entry-role">'+icon(entry.symbol,15)+entry.kind+'</span></div>'+
+    roleSwitch+
     '<h1 id="shell-entry-title">'+entry.title+'</h1><p class="shell-entry-hint">'+entry.hint+'</p>'+
     (message ? '<p class="shell-entry-error" role="alert">'+esc(message)+'</p>' : '')+
     '<form id="entry-form"><label for="room-input">六位课堂码</label><input class="shell-entry-code" id="room-input" name="room" maxlength="6" minlength="6" pattern="[0-9A-Za-z]{6}" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC123" required value="'+esc(code || '')+'">'+
