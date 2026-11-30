@@ -40,46 +40,48 @@ def build_diagram():
     parts = [
         '<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1300" viewBox="0 0 1600 1300" role="img">',
         '<title>共演智课 · Polyphony V4.0 系统架构</title>',
-        '<rect width="1600" height="1300" rx="18" fill="#F3F7FA"/>',
+        '<rect width="1600" height="1300" rx="18" fill="#F2F0E7"/>',
+        '<rect x="48" y="120" width="92" height="5" rx="2.5" fill="#C24C30"/>',
+        '<rect x="145" y="120" width="48" height="5" rx="2.5" fill="#52805D"/>',
         '<g font-family="Microsoft YaHei,Arial,sans-serif">',
     ]
 
-    def text(x, y, value, size=22, color='#1D3B54', *, bold=False):
+    def text(x, y, value, size=22, color='#252D29', *, bold=False):
         parts.append(f'<text x="{x}" y="{y}" font-size="{size}" fill="{color}" '
                      f'font-weight="{700 if bold else 400}">{escape(value)}</text>')
 
-    def box(x, y, width, height, fill='#FFFFFF'):
+    def box(x, y, width, height, fill='#FAF8F0'):
         parts.append(f'<rect x="{x}" y="{y}" width="{width}" height="{height}" rx="13" '
-                     f'fill="{fill}" stroke="#CBDAE5"/>')
+                     f'fill="{fill}" stroke="#D4D3C5"/>')
 
-    text(48, 54, '共演智课 · Polyphony V4.0', 26, '#0A7D86', bold=True)
+    text(48, 54, '共演智课 · Polyphony V4.0', 26, '#A23B22', bold=True)
     text(48, 106, '双源备课、工具调用与同页课堂', 37, bold=True)
     box(48, 145, 1504, 202)
-    text(74, 185, '01  双源备课接入', 26, '#087E87', bold=True)
-    box(74, 207, 710, 115, '#EAF4F5')
-    box(805, 207, 720, 115, '#EDF1FC')
+    text(74, 185, '01  双源备课接入', 26, '#A23B22', bold=True)
+    box(74, 207, 710, 115, '#FAEAE5')
+    box(805, 207, 720, 115, '#E6EFF2')
     text(94, 245, '旧 PPT 与教材', 25, bold=True)
     text(94, 285, '原页活化、插入拓展页或重构并回用原稿插图')
     text(825, 245, '从教学目标生成原生课件', 25, bold=True)
     text(825, 285, '6–48 页统一规划，默认 10 页也由 Agent 编排')
 
-    box(48, 367, 1504, 433, '#EAF4F5')
-    text(74, 409, '02  教学编排 Agent 与五阶段 Harness', 27, '#087E87', bold=True)
-    box(74, 428, 1452, 52, '#15354F')
+    box(48, 367, 1504, 433, '#E6F0E8')
+    text(74, 409, '02  教学编排 Agent 与五阶段 Harness', 27, '#A23B22', bold=True)
+    box(74, 428, 1452, 52, '#1E2622')
     text(95, 463, '开放兼容主模型 + 快速决策模型  /  原生工具调用与 JSON Action', 23, '#FFFFFF', bold=True)
     for index, (name, detail) in enumerate(STAGES):
         y = 521 + index * 44
         text(96, y, name, 23, bold=True)
         text(366, y, detail, 22)
-    box(74, 722, 1452, 52, '#FFFFFF')
-    text(96, 756, '五项工具能力  /  多源搜图、精确数值绘图、页面校验、参考查证、提交与修订', 23, '#087E87', bold=True)
+    box(74, 722, 1452, 52, '#FAF8F0')
+    text(96, 756, '五项工具能力  /  多源搜图、精确数值绘图、页面校验、参考查证、提交与修订', 23, '#3B6978', bold=True)
 
     box(48, 820, 1504, 148)
-    text(74, 862, '03  可复用的页内互动契约', 26, '#087E87', bold=True)
+    text(74, 862, '03  可复用的页内互动契约', 26, '#A23B22', bold=True)
     text(74, 903, 'concept-diagnosis@1    step-fault@1    param-explorer@1    evidence-weighing@1', 23, bold=True)
     text(74, 940, '以声明式 JSON 定义作答、公布、反馈与速查卡。', 21)
 
-    box(48, 988, 1504, 241, '#15354F')
+    box(48, 988, 1504, 241, '#1E2622')
     text(74, 1030, '04  同页互动课件播放器', 26, '#FFFFFF', bold=True)
     lines = [
         '教室投影与教师播控共用 16:9 讲义，翻页后可回看该页学情。',
@@ -87,8 +89,8 @@ def build_diagram():
         '学生手机跟随原页作答，课后可保存离线个人复习单。',
     ]
     for index, line in enumerate(lines):
-        text(94, 1077 + index * 44, line, 23, '#E1F2FB')
-    text(48, 1271, '单文件内嵌 KaTeX 与 20 款字体，断网可翻页、排版公式、开展两轮互动。', 21, '#526C7D')
+        text(94, 1077 + index * 44, line, 23, '#ECEAE0')
+    text(48, 1271, '单文件内嵌 KaTeX 与 20 款字体，断网可翻页、排版公式、开展两轮互动。', 21, '#5C665D')
     parts.append('</g></svg>')
     return '\n'.join(parts)
 
@@ -104,21 +106,21 @@ def build_html(svg):
     css = '''
 @page { size: A4; margin: 0; }
 * { box-sizing: border-box; }
-body { margin: 0; color: #17354e; font: 12px/1.62 "Microsoft YaHei", sans-serif; }
-.page { width: 210mm; height: 296.8mm; padding: 13mm 15mm; break-after: page; background: #f7fafc; }
+body { margin: 0; color: #252d29; font: 12px/1.62 "Microsoft YaHei", sans-serif; }
+.page { width: 210mm; height: 296.8mm; padding: 13mm 15mm; break-after: page; background: #f2f0e7; }
 .page:last-child { break-after: auto; }
-header { color: #087e87; font-weight: 700; letter-spacing: 1px; }
+header { color: #a23b22; font-weight: 700; letter-spacing: 1px; }
 h1 { font-size: 26px; line-height: 1.25; margin: 8px 0 18px; }
-h2 { font-size: 16px; color: #087e87; margin: 15px 0 6px; }
+h2 { font-size: 16px; color: #a23b22; margin: 15px 0 6px; }
 p { margin: 8px 0; }
 .diagram { height: 176mm; }
-.note { padding: 10px 13px; border-radius: 8px; background: #e5f2ef; }
-footer { font-size: 10px; color: #526c7d; margin-top: 14px; }
+.note { padding: 10px 13px; border-left: 3px solid #52805d; border-radius: 8px; background: #e6f0e8; }
+footer { font-size: 10px; color: #5c665d; margin-top: 14px; }
 table { border-collapse: collapse; width: 100%; }
-th, td { border: 1px solid #ccdae6; padding: 5px 8px; text-align: left; vertical-align: top; }
-thead th { background: #15354f; color: white; }
-tbody th { width: 25%; white-space: nowrap; background: #edf4f8; }
-tbody td { background: white; }
+th, td { border: 1px solid #d4d3c5; padding: 5px 8px; text-align: left; vertical-align: top; }
+thead th { background: #1e2622; color: #faf8f0; }
+tbody th { width: 25%; white-space: nowrap; background: #faeae5; }
+tbody td { background: #faf8f0; }
 '''
     return f'''<!doctype html>
 <html lang="zh-CN">
@@ -160,6 +162,14 @@ def main():
         page = browser.new_page(offline=True)
         page.goto(html.as_uri())
         page.evaluate('document.fonts.ready')
+        overflow = page.evaluate('''() => [...document.querySelectorAll('.page')].flatMap((section, index) => {
+          const box = section.getBoundingClientRect();
+          return [...section.querySelectorAll('*')].filter(element => {
+            const r = element.getBoundingClientRect();
+            return r.width && r.height && (r.left < box.left - 1 || r.right > box.right + 1 || r.top < box.top - 1 || r.bottom > box.bottom + 1);
+          }).map(element => ({page:index + 1, tag:element.tagName, text:(element.textContent || '').slice(0, 60)}));
+        })''')
+        assert not overflow, overflow
         page.pdf(path=str(pdf), print_background=True, prefer_css_page_size=True)
         browser.close()
     with pymupdf.open(pdf) as document:
@@ -168,6 +178,11 @@ def main():
             assert abs(page.rect.width - 595.28) < 1 and abs(page.rect.height - 841.89) < 1, page.rect
             text = page.get_text()
             assert '\ufffd' not in text and f'/ 0{number}' in text and 'POLYPHONY V4.0' in text
+            for block in page.get_text('blocks'):
+                assert page.rect.contains(pymupdf.Rect(block[:4])), (number, block[:4], block[4][:60])
+            if number == 2:
+                for name, _ in STAGES + TOOLS + ACTIVITIES:
+                    assert name in text, name
             page.get_pixmap(dpi=130).save(QA / f'architecture-v4-p{number}.png')
     (STUDIO / 'dist/assets/architecture.svg').write_text(svg, encoding='utf-8')
     for destination in {DELIVERY, SOURCE}:

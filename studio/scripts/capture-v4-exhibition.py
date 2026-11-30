@@ -145,10 +145,18 @@ def control(scope, action):
 
 
 def materials(page):
-    expect(page.get_by_role('button', name='导入课件', exact=True)).to_be_visible()
-    expect(page.get_by_role('button', name='AI 备课', exact=True)).to_be_visible()
+    expect(page.get_by_role('button', name='导入已有课件', exact=True)).to_be_visible()
+    expect(page.get_by_role('button', name='AI 生成新课件', exact=True)).to_be_visible()
     expect(page.locator('.harness-pipeline > li')).to_have_count(5)
-    expect(page.get_by_role('heading', name='我的备课版本库')).to_be_visible()
+    expect(page.get_by_role('heading', name='我的课件库')).to_be_visible()
+
+
+def show_excerpts(main):
+    drawer = main.locator('.console-excerpts-drawer')
+    expect(drawer).to_be_visible()
+    if drawer.get_attribute('open') is None:
+        drawer.locator('summary').click()
+    expect(main.locator('.inline-excerpts')).to_be_visible()
 
 
 def ensure_drawer(page):
@@ -195,12 +203,12 @@ def finish_two_rounds(main):
     control(main, 'reveal').click()
     expect(main.locator('.inline-reason-split article').first).to_be_visible()
     control(main, 'secondRound').click()
-    expect(main.locator('.native-inline .inline-heading b')).to_contain_text('R2')
+    expect(main.locator('.native-inline .inline-heading b')).to_contain_text('第 2 轮改答')
     control(main, 'demoFill').click()
     expect(main.locator('.inline-live-count b')).not_to_have_text('0')
     control(main, 'reveal').click()
     expect(main.locator('.inline-round-shift').first).to_be_visible()
-    expect(main.locator('.inline-excerpts')).to_be_visible()
+    show_excerpts(main)
     control(main, 'close').click()
     expect(main.locator('.inline-feedback')).to_be_visible()
 
@@ -238,12 +246,12 @@ def mobile_capture(teacher, context, directory, report):
 
     do_student_step(main, phone, 'S3', 0)
     control(main, 'reveal').click()
-    expect(main.locator('.inline-excerpts')).to_be_visible()
+    show_excerpts(main)
     control(main, 'secondRound').click()
     do_student_step(main, phone, 'S4', 1)
     control(main, 'reveal').click()
     expect(main.locator('.inline-round-shift').first).to_be_visible()
-    expect(main.locator('.inline-excerpts')).to_be_visible()
+    show_excerpts(main)
     control(main, 'close').click()
     expect(phone.locator('.inline-feedback')).to_be_visible()
     main.locator('.presenter-more > summary').click()
@@ -269,22 +277,22 @@ def mobile_capture(teacher, context, directory, report):
     review = Image.open(BytesIO(printed.screenshot(full_page=False, animations='disabled'))).convert('RGB')
     assert left.size == right.size == (780, 1688) and review.size == (1300, 1688)
 
-    board = Image.new('RGB', PIXELS, '#eff4f8')
+    board = Image.new('RGB', PIXELS, '#f2f0e7')
     drawing = ImageDraw.Draw(board)
     def font(size):
         for path in ['C:/Windows/Fonts/msyh.ttc', 'C:/Windows/Fonts/simhei.ttf']:
             if Path(path).is_file():
                 return ImageFont.truetype(path, size)
         return ImageFont.load_default(size=size)
-    drawing.text((208, 75), '学生手机跟随与个人复习单', font=font(64), fill='#17354f')
+    drawing.text((208, 75), '学生手机跟随与个人复习单', font=font(64), fill='#1e2622')
     items = [(208, left, '独立作答'), (1250, right, '结课速查与保存入口'), (2300, review, '离线个人复习单')]
     rectangles = []
     for x, panel, title in items:
         y = 300
         box = (x, y, x + panel.width, y + panel.height)
         assert 0 <= x < box[2] <= PIXELS[0] and 0 <= y < box[3] <= PIXELS[1]
-        drawing.text((x, 205), title, font=font(42), fill='#087980')
-        drawing.rectangle((x - 2, y - 2, box[2] + 1, box[3] + 1), outline='#b4c5d3', width=2)
+        drawing.text((x, 205), title, font=font(42), fill='#c24c30')
+        drawing.rectangle((x - 2, y - 2, box[2] + 1, box[3] + 1), outline='#d4d3c5', width=2)
         board.paste(panel, (x, y))
         rectangles.append({'title': title, 'pixels': panel.size, 'box': box})
     board.save(directory / NAMES[5])
@@ -324,8 +332,15 @@ def capture(context, directory, report, bundle_directory):
     platform.goto(platform_file.as_uri())
     materials(platform)
     expect(platform.locator('[data-demo-toggle]')).to_have_count(0)
+    expect(platform.locator('[data-harness-panel]')).to_be_hidden()
+    platform.locator('.shell-header [data-settings-open]').click()
+    expect(platform.get_by_role('dialog', name='课堂设置')).to_be_visible()
+    platform.locator('[data-pref="showAdvancedPrepLogs"]').check()
+    expect(platform.locator('[data-harness-panel]')).to_be_visible()
+    platform.get_by_role('button', name='关闭对话框').click()
+    expect(platform.locator('#toast')).not_to_have_class(re.compile(r'\bvisible\b'))
     shot(platform, 1, directory, report, required=('.prep-entry', '.harness-pipeline', '[data-agent-tools]'))
-    report['checks'].append({'bundle': OFFLINE[0], 'dualSource': True, 'demoDrawer': False, 'agentToolPanel': True})
+    report['checks'].append({'bundle': OFFLINE[0], 'dualSource': True, 'demoDrawer': False, 'panelHiddenByDefault': True, 'agentToolPanel': True})
 
     teacher = context.new_page()
     teacher.goto(demo_file.as_uri())
@@ -395,7 +410,8 @@ def capture(context, directory, report, bundle_directory):
     mobile_capture(teacher, context, directory, report)
     verify_archetypes(teacher, report)
 
-    platform.locator('.shell-nav [data-nav=lab]').click()
+    platform.locator('.shell-header [data-settings-open]').click()
+    platform.locator('[data-settings-nav="lab"]').click()
     expect(platform.get_by_role('heading', name='交互模组库', exact=True)).to_be_visible()
     for i in range(4):
         platform.locator(f'[data-module-tab="{i}"]').click()
@@ -404,7 +420,7 @@ def capture(context, directory, report, bundle_directory):
     platform.get_by_role('button', name='Harness 架构与契约同屏', exact=True).click()
     panel = platform.locator('.v4-architecture-panel img')
     expect(panel).to_be_visible()
-    assert panel.evaluate('image => image.naturalWidth === 1600 && image.src.startsWith("data:")')
+    assert panel.evaluate('image => image.naturalWidth === 1600 && image.naturalHeight === 1300 && image.complete && image.src.startsWith("data:")')
     shot(platform, 7, directory, report, required=('.v4-architecture-panel img', '.v3-inspector'))
     report['checks'].append({'galleryModules': 4, 'embeddedArchitecture': True})
 

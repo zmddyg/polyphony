@@ -46,6 +46,136 @@ def button(page, name):
     return page.get_by_role('button', name=name, exact=True)
 
 
+def settings(page):
+    page.locator('.shell-header [data-settings-open]').click()
+    expect(page.get_by_role('dialog', name='课堂设置')).to_be_visible()
+
+
+def show_excerpts(main):
+    drawer = main.locator('.console-excerpts-drawer')
+    expect(drawer).to_be_visible()
+    if drawer.get_attribute('open') is None:
+        drawer.locator('summary').click()
+    expect(main.locator('.inline-excerpts')).to_be_visible()
+
+
+def verify_prefs_during_authoring(browser, target, errors, network):
+    context = browser.new_context(viewport=PROJECTION, offline=True)
+    watch_offline(context, errors, network)
+    page = context.new_page()
+    page.goto(target.as_uri())
+    expect(page.locator('.prep-entry')).to_be_visible()
+    page.evaluate('''async () => {
+      const {renderMaterialWorkspace} = await import('@polyphony/views/material-workspace.mjs');
+      const root = document.createElement('div');
+      root.id = 'prefs-authoring-test'; document.body.append(root);
+      const ctx = {esc: value => String(value ?? ''), prefs: {}, providerSummary: {},
+        authorDeck: (spec, {signal}) => {
+          window.__testAuthoringSignal = signal;
+          return new Promise((resolve, reject) => {
+            window.__finishTestAuthoring = () => resolve({lectureScore: null, harnessReceipt: {stages: [], failures: [], toolEvents: []}});
+            signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), {once:true});
+          });
+        }};
+      window.__disposeTestWorkspace = renderMaterialWorkspace(root, ctx);
+      root.querySelector('[data-source-mode="native"]').click();
+      const form = root.querySelector('[data-author-form]');
+      form.elements.course.value = '测试课程'; form.elements.topic.value = '测试生成期间切换设置';
+      form.requestSubmit();
+      window.__authoringGrid = root.querySelector('.v4-author-grid');
+      window.__authoringForm = root.querySelector('[data-author-form]');
+    }''')
+    page.wait_for_function('window.__testAuthoringSignal != null')
+    test_root = page.locator('#prefs-authoring-test')
+    expect(test_root.locator('[data-cancel-authoring]')).to_be_visible()
+    settings(page)
+    page.locator('[data-pref="showAdvancedPrepLogs"]').check()
+    expect(test_root.locator('[data-harness-panel]')).to_be_visible()
+    assert page.evaluate('''() => !window.__testAuthoringSignal.aborted &&
+      window.__authoringGrid === document.querySelector('#prefs-authoring-test .v4-author-grid') &&
+      window.__authoringForm === document.querySelector('#prefs-authoring-test [data-author-form]')''')
+    page.locator('[data-pref="showAdvancedPrepLogs"]').uncheck()
+    expect(test_root.locator('[data-harness-panel]')).to_be_hidden()
+    assert page.evaluate('!window.__testAuthoringSignal.aborted')
+    page.get_by_role('button', name='关闭对话框').click()
+    page.evaluate('window.__finishTestAuthoring()')
+    expect(test_root.locator('[data-cancel-authoring]')).to_have_count(0)
+    assert page.evaluate('!window.__testAuthoringSignal.aborted')
+    page.evaluate('window.__disposeTestWorkspace()')
+    context.close()
+    print('PASS: settings preserve in-flight authoring and form identity', flush=True)
+
+
+def verify_editorial_cascade(browser, target, errors, network):
+    context = browser.new_context(viewport=PROJECTION, offline=True)
+    watch_offline(context, errors, network)
+    page = context.new_page()
+    page.goto(target.as_uri())
+    expect(page.locator('.prep-entry')).to_be_visible()
+    page.evaluate('''() => {
+      for (const name of ['cognition', 'surfaces', 'material-workspace', 'lecture-room', 'replay']) {
+        const template = document.querySelector(`template[data-view-style="${name}"]`);
+        if (!template) throw Error('Missing dynamically loaded style: ' + name);
+        document.head.append(template.content.firstElementChild.cloneNode(true));
+      }
+      const fixture = document.createElement('section'); fixture.id = 'editorial-cascade-test';
+      fixture.innerHTML = `<div class="shell-entry"><div class="shell-entry-card"><span class="shell-brand-name"><b>共演智课</b><span>Polyphony</span></span></div></div>
+        <div class="cognition-report"><header><span>报告说明</span></header><div class="cognition-kpis"><div><span>参与人数</span><strong>12</strong><small>说明</small></div></div>
+        <div class="cognition-option"><b>A</b><em>42% <small>变化</small></em></div><div class="cognition-tracks"><div><i></i><span>第 1 轮</span></div><div><i></i></div></div>
+        <div class="cognition-summary"><strong>结论</strong><span>分析</span></div></div>
+        <div class="contrast-wall"><header><p>对照说明</p></header><article class="contrast-quote is-alert"><span>待核验</span><blockquote>学生理由</blockquote><small>注释</small></article>
+        <article class="contrast-quote is-insight"><span>另一视角</span><blockquote>学生理由</blockquote><small>注释</small></article></div>
+        <div class="stage-page"><header class="stage-header"><div class="stage-brand"><strong>共演智课</strong></div></header><article class="stage-topic"><h1>课堂问题</h1><div class="stage-meta"><span>第一轮</span></div><ol class="stage-choices"><li><span class="stage-option-letter">A</span>选项</li></ol></article>
+        <div class="stage-panel"><span class="stage-phase" data-phase="collect">作答中</span><div class="stage-response-count"><strong>12</strong></div><figure class="stage-curve"><div class="stage-axis">光强</div><figcaption>曲线图例</figcaption></figure></div></div>
+        <div class="v4-source-column"><div class="prep-card prep-entry">备课</div></div><div class="inline-reason-split"><article class="reason-red">理由</article><article class="reason-blue">对照</article></div>
+        <div class="demo-guide"><button class="demo-guide-toggle">示范课 <kbd>G</kbd></button></div>
+        <div class="native-player native-player--stage" id="fullscreen-test"><button id="fullscreen-trigger">全屏</button></div>`;
+      document.body.append(fixture);
+      document.querySelector('#fullscreen-trigger').onclick = () => document.querySelector('#fullscreen-test').requestFullscreen();
+    }''')
+    result = page.evaluate('''() => {
+      const root = document.querySelector('#editorial-cascade-test');
+      const get = selector => root.querySelector(selector);
+      const rgba = color => (color.match(/[\\d.]+/g) || []).map(Number);
+      const blend = (fg, bg) => { const a = fg.length > 3 ? fg[3] : 1; return fg.slice(0,3).map((c,i) => c*a + bg[i]*(1-a)); };
+      const lum = c => c.map(x => x/255).map(x => x <= .04045 ? x/12.92 : ((x+.055)/1.055)**2.4)
+        .reduce((n,x,i) => n+x*[.2126,.7152,.0722][i],0);
+      const pairs = [
+        ['.shell-brand-name b','.shell-entry-card'], ['.shell-brand-name > span','.shell-entry-card'],
+        ['.cognition-report header > span','.cognition-report'], ['.cognition-kpis span','.cognition-kpis > div'],
+        ['.cognition-kpis strong','.cognition-kpis > div'], ['.cognition-kpis small','.cognition-kpis > div'],
+        ['.cognition-option > b','.cognition-report'], ['.cognition-option > em','.cognition-report'],
+        ['.cognition-option > em small','.cognition-report'], ['.cognition-summary strong','.cognition-summary'],
+        ['.cognition-summary span','.cognition-summary'], ['.contrast-wall header p','.contrast-wall header p'],
+        ['.contrast-quote.is-alert > span','.contrast-quote.is-alert'], ['.contrast-quote.is-alert blockquote','.contrast-quote.is-alert'],
+        ['.contrast-quote.is-insight > span','.contrast-quote.is-insight'], ['.contrast-quote.is-insight blockquote','.contrast-quote.is-insight'],
+        ['.stage-brand strong','.stage-header'], ['.stage-topic h1','.stage-topic'], ['.stage-meta > span','.stage-meta > span'],
+        ['.stage-choices li','.stage-choices li'], ['.stage-option-letter','.stage-option-letter'], ['.stage-phase','.stage-phase'],
+        ['.stage-response-count strong','.stage-panel'], ['.stage-axis','.stage-curve'], ['.stage-curve figcaption','.stage-curve'],
+        ['.demo-guide-toggle','.demo-guide-toggle'], ['.demo-guide-toggle kbd','.demo-guide-toggle kbd']];
+      const contrasts = pairs.map(([fg,bg]) => {
+        const background = blend(rgba(getComputedStyle(get(bg)).backgroundColor), [242,240,231]);
+        const text = blend(rgba(getComputedStyle(get(fg)).color), background);
+        const a=lum(text), b=lum(background);
+        return {fg,bg,ratio:(Math.max(a,b)+.05)/(Math.min(a,b)+.05)};
+      });
+      const color = (selector, property) => getComputedStyle(get(selector))[property];
+      return {contrasts, firstBar:color('.cognition-tracks > div:first-child i','backgroundColor'),
+        secondBar:color('.cognition-tracks > div:nth-child(2) i','backgroundColor'),
+        prepTop:color('.prep-entry','borderTopColor'), red:color('.reason-red','backgroundColor'), blue:color('.reason-blue','backgroundColor')};
+    }''')
+    assert all(item['ratio'] >= 4.5 for item in result['contrasts']), result
+    assert result['firstBar'] == 'rgb(155, 162, 152)' and result['secondBar'] == 'rgb(82, 128, 93)', result
+    assert result['prepTop'] == 'rgb(194, 76, 48)', result
+    assert result['red'] == 'rgb(253, 245, 242)' and result['blue'] == 'rgb(242, 247, 248)', result
+    page.locator('#fullscreen-trigger').click()
+    page.wait_for_function("document.fullscreenElement?.id === 'fullscreen-test'")
+    assert page.locator('#fullscreen-test').evaluate("node => getComputedStyle(node).backgroundColor") == 'rgb(242, 240, 231)'
+    page.evaluate('document.exitFullscreen()')
+    context.close()
+    print(f'PASS: {len(result["contrasts"])} AA contrast pairs, delayed CSS overrides and fullscreen', flush=True)
+
+
 def room_view(url, role):
     parts = urlsplit(url)
     query = parse_qs(parts.query)
@@ -68,8 +198,8 @@ def answer(student, index, text):
     if not field.is_visible():
         student.locator('[data-extra-reason] summary').click()
     field.fill(text)
-    button(student, '提交').click()
-    expect(student.get_by_text('已提交，公布前可修改。')).to_be_visible()
+    button(student, '提交答案').click()
+    expect(student.get_by_text('已提交，老师公布前都可以修改。')).to_be_visible()
 
 
 def download_review(page, trigger, destination):
@@ -133,7 +263,7 @@ def verify_laptop(browser, target, errors, network):
     page.goto(target.as_uri())
     open_demo_drawer(page)
     page.locator('[data-demo-teach="1"]').click()
-    button(page.locator('.native-split-stage'), '🖥+📱 同屏演示').click()
+    button(page.locator('.native-split-stage'), '🖥+📱 同屏彩排').click()
     picker = page.locator('[data-lecture-page]')
     picker.select_option('3')
     slide = page.locator('.native-canvas [data-native-slide]')
@@ -187,7 +317,7 @@ def verify_slide_editor(browser, target, errors, network):
       };
     })()''')
     page.goto(target.as_uri())
-    expect(button(page, '导入课件')).to_be_visible()
+    expect(button(page, '导入已有课件')).to_be_visible()
     markdown = r'''- 比较中央亮纹与旁瓣强度。
 
 $$I=I_0\left(\frac{\sin u}{u}\right)^2$$
@@ -321,20 +451,31 @@ with TemporaryDirectory(prefix='offline-', dir=QA) as folder, sync_playwright() 
     browser, channel = launch_browser(p)
     print(f'Browser: {channel} {browser.version}', flush=True)
     context = browser.new_context(viewport=PROJECTION, offline=True, permissions=['clipboard-read', 'clipboard-write'])
+    context.set_default_timeout(15000)
     errors, network = [], []
     watch_offline(context, errors, network)
+    verify_prefs_during_authoring(browser, platform, errors, network)
+    verify_editorial_cascade(browser, platform, errors, network)
     teacher = context.new_page()
     teacher.goto(platform.as_uri())
-    expect(button(teacher, '导入课件')).to_be_visible()
-    expect(button(teacher, 'AI 备课')).to_be_visible()
-    expect(button(teacher, '课堂记录')).to_be_visible()
+    expect(button(teacher, '导入已有课件')).to_be_visible()
+    expect(button(teacher, 'AI 生成新课件')).to_be_visible()
     expect(button(teacher, '课堂码')).to_be_visible()
-    expect(teacher.locator('[data-api-status]')).to_contain_text('未配密钥')
+    expect(teacher.locator('[data-projector]')).to_be_disabled()
+    expect(teacher.locator('[data-student]')).to_be_disabled()
+    expect(teacher.locator('[data-harness-panel]')).to_be_hidden()
+    settings(teacher)
+    expect(button(teacher, '历史课堂记录')).to_be_visible()
+    expect(teacher.locator('.settings-note')).to_contain_text('本地离线编排')
+    teacher.locator('[data-pref="showAdvancedPrepLogs"]').check()
+    teacher.locator('[data-pref="showRehearsalTools"]').check()
+    expect(teacher.locator('[data-harness-panel]')).to_be_visible()
     teacher.locator('[data-api-hub]').click()
+    teacher.locator('.v3-provider-form details > summary').click()
     for name in ['fastModel', 'fastBaseUrl', 'fastKey', 'fastOutputMode']:
         expect(teacher.locator(f'.v3-provider-form [name="{name}"]')).to_be_visible()
     expect(teacher.locator('[name=fastKey]')).to_have_attribute('type', 'password')
-    expect(button(teacher, '测试快速模型连通性')).to_be_visible()
+    expect(button(teacher, '测试快速模型')).to_be_visible()
     provider_form = teacher.locator('.v3-provider-form')
     provider_form.locator('[name=preset]').select_option('deepseek')
     expect(provider_form.locator('[name=baseUrl]')).to_have_value('https://api.deepseek.com/v1')
@@ -342,14 +483,15 @@ with TemporaryDirectory(prefix='offline-', dir=QA) as folder, sync_playwright() 
     provider_form.locator('[name=model]').fill('deepseek-custom')
     expect(provider_form.locator('[name=model]')).to_have_value('deepseek-custom')
     teacher.get_by_role('button', name='关闭对话框').click()
-    assert teacher.locator('.shell-nav-group [data-nav]').evaluate_all('(links) => links.map(a => a.dataset.nav)') == ['materials','desk','lab','replay']
-    expect(teacher.locator('[data-nav=system]')).to_be_visible()
+    assert teacher.locator('.shell-nav-group [data-nav]').evaluate_all('(links) => links.map(a => a.dataset.nav)') == ['materials','desk','replay']
     expect(teacher.locator('[data-demo-toggle], [data-demo-panel]')).to_have_count(0)
     expect(teacher.locator('.harness-pipeline > li')).to_have_count(5)
-    expect(teacher.get_by_role('heading', name='我的备课版本库')).to_be_visible()
-    teacher.locator('[data-nav=lab]').click()
+    expect(teacher.get_by_role('heading', name='我的课件库')).to_be_visible()
+    settings(teacher)
+    expect(teacher.locator('[data-settings-nav=system]')).to_be_visible()
+    expect(teacher.locator('[data-settings-nav=workshop]')).to_be_visible()
+    teacher.locator('[data-settings-nav=lab]').click()
     expect(teacher.get_by_role('heading', name='交互模组库', exact=True)).to_be_visible()
-    expect(button(teacher, '独立单题快闪设计')).to_be_visible()
     teacher.locator('.shell-nav [data-nav=materials]').click()
 
     teacher.locator('[data-file]').set_input_files(PPTX)
@@ -357,22 +499,24 @@ with TemporaryDirectory(prefix='offline-', dir=QA) as folder, sync_playwright() 
         expect(teacher.locator(f'[data-adaptation-mode="{mode}"]')).to_be_visible()
     button(teacher, '开始上课').click()
     expect(teacher.locator('.native-canvas .lecture-frame-head')).to_be_visible()
+    expect(teacher.locator('[data-projector]')).to_be_enabled()
+    expect(teacher.locator('[data-student]')).to_be_enabled()
     expect(button(teacher, '开启本页互动')).to_have_count(0)
-    teacher.get_by_role('link', name='课件活化', exact=True).click()
+    teacher.locator('.shell-nav [data-nav=materials]').click()
     teacher.locator('.prep-menu > summary').click()
     button(teacher, '返回备课首页').click()
 
-    button(teacher, 'AI 备课').click()
+    button(teacher, 'AI 生成新课件').click()
     assert teacher.locator('[data-author-form] [name=pageCount] option').evaluate_all(
         '(options) => options.map(option => option.value)') == list(map(str, range(6, 49)))
     expect(teacher.locator('[data-author-form] [name=pageCount]')).to_have_value('10')
     expect(teacher.locator('[data-author-form] [name=density]')).to_have_value('balanced')
     expect(teacher.locator('[data-author-form] [name=enableWebImages]')).to_be_checked()
     teacher.locator('[data-author-form] [name=density]').select_option('sparse')
-    teacher.get_by_label('课程和授课对象').fill('逻辑课 · 大一')
-    teacher.get_by_label('本节课讲什么').fill('识别充分条件。用反例区分充分条件与必要条件。')
+    teacher.get_by_label('课程名称与面向对象').fill('逻辑课 · 大一')
+    teacher.get_by_label('这节课准备讲什么').fill('识别充分条件。用反例区分充分条件与必要条件。')
     expect(teacher.locator('[data-author-form] button[type=submit]')).to_have_count(1)
-    button(teacher, '生成课件').click()
+    button(teacher, '生成互动课件').click()
     expect(teacher.get_by_text('10 页 · 2 个互动')).to_be_visible()
     teacher.locator('.prep-menu > summary').click()
     button(teacher, '返回备课首页').click()
@@ -390,6 +534,15 @@ with TemporaryDirectory(prefix='offline-', dir=QA) as folder, sync_playwright() 
     expect(teacher.locator('[data-page-preview] [data-lecture-layout]')).to_have_attribute('data-lecture-layout', 'split-left')
     expect(teacher.locator('[data-media-search]')).to_be_visible()
     teacher.locator('[data-speaker-notes]').fill('教师精修备注：核对条件与反例。')
+    teacher.evaluate("window.__editorBeforePrefs = document.querySelector('[data-speaker-notes]')")
+    settings(teacher)
+    teacher.locator('[data-pref="showAdvancedPrepLogs"]').uncheck()
+    expect(teacher.locator('[data-harness-panel]')).to_be_hidden()
+    teacher.locator('[data-pref="showAdvancedPrepLogs"]').check()
+    expect(teacher.locator('[data-harness-panel]')).to_be_visible()
+    teacher.get_by_role('button', name='关闭对话框').click()
+    assert teacher.evaluate("window.__editorBeforePrefs === document.querySelector('[data-speaker-notes]')")
+    expect(teacher.locator('[data-speaker-notes]')).to_have_value('教师精修备注：核对条件与反例。')
     teacher.locator('[data-swap]').select_option('step-fault@1')
     teacher.locator('[data-speaker-notes]').fill('教师精修备注：核对条件与反例。')
     teacher.locator('[data-edit="moduleConfig.steps.1.content"]').fill('新增精修步骤：比较本页前提。')
@@ -415,7 +568,7 @@ with TemporaryDirectory(prefix='offline-', dir=QA) as folder, sync_playwright() 
     expect(teacher.locator('[data-speaker-notes]')).to_have_value('教师精修备注：核对条件与反例。')
     expect(teacher.locator('[data-page-layout]')).to_have_value('split-left')
     expect(teacher.locator('.page-memory')).to_contain_text('充分条件')
-    expect(teacher.locator('.prep-page-list [aria-current=page]')).to_contain_text('往届记忆')
+    expect(teacher.locator('.prep-page-list [aria-current=page]')).to_contain_text('往届提醒')
     assert teacher.evaluate("sessionStorage.getItem('polyphony.material.return')") is None
     button(teacher, '开始上课').click()
     expect(teacher.locator('[data-lecture-page]')).to_be_visible()
@@ -442,16 +595,17 @@ with TemporaryDirectory(prefix='offline-', dir=QA) as folder, sync_playwright() 
     expect(bookmark).to_have_attribute('aria-pressed', 'true')
     pulse.click()
     expect(pulse).to_have_attribute('aria-pressed', 'true')
-    expect(projector.locator('.stage-filmstrip')).to_contain_text('?1')
+    expect(main.locator('.native-filmstrip')).to_contain_text('?1')
+    expect(projector.locator('.stage-filmstrip')).not_to_contain_text('?1')
     tab('b').click()
     expect(bookmark).to_have_attribute('aria-pressed', 'false')
     expect(pulse).to_have_attribute('aria-pressed', 'false')
     tab('a').click()
     expect(pulse).to_have_attribute('aria-pressed', 'true')
     pulse.click()
-    expect(projector.locator('.stage-filmstrip')).not_to_contain_text('?1')
+    expect(main.locator('.native-filmstrip')).not_to_contain_text('?1')
     pulse.click()
-    expect(projector.locator('.stage-filmstrip')).to_contain_text('?1')
+    expect(main.locator('.native-filmstrip')).to_contain_text('?1')
     summary = main.locator('.native-speaker-notes summary')
     expect(summary).to_contain_text('1 人存疑')
     summary.click()
@@ -483,21 +637,35 @@ with TemporaryDirectory(prefix='offline-', dir=QA) as folder, sync_playwright() 
     main.locator('.native-speaker-notes summary').click()
     expect(main.get_by_text(notes, exact=True)).to_be_visible()
     expect(projector.get_by_text(notes, exact=True)).to_have_count(0)
-    expect(projector.locator('.stage-filmstrip')).to_contain_text('?1')
+    expect(main.locator('.native-filmstrip')).to_contain_text('?1')
     button(companion, '开启本页互动').click()
-    expect(button(main, '公布结果')).to_be_visible()
-    expect(button(main, '🧪 注入演练样本')).to_be_enabled()
+    expect(button(main, '公布第 1 轮结果')).to_be_visible()
+    expect(button(main, '🧪 模拟作答')).to_be_enabled()
     expect(button(main, '🔄 重置本页互动')).to_be_enabled()
+    settings(teacher)
+    teacher.locator('[data-pref="showRehearsalTools"]').uncheck()
+    teacher.get_by_role('button', name='关闭对话框').click()
+    main.locator('.presenter-more > summary').click()
+    more = main.locator('[data-presenter-more-rehearsal]')
+    expect(more.locator('[data-inline-action=demoFill]')).to_be_enabled()
+    expect(more.locator('[data-inline-action=resetActivity]')).to_be_enabled()
+    expect(main.locator('[data-presenter-tools] [data-inline-action=demoFill]')).to_have_count(0)
+    settings(teacher)
+    teacher.locator('[data-pref="showRehearsalTools"]').check()
+    teacher.get_by_role('button', name='关闭对话框').click()
+    expect(more.locator('button')).to_have_count(0)
+    expect(main.locator('[data-presenter-tools] [data-inline-action=demoFill]')).to_be_enabled()
+    print('PASS: rehearsal controls follow settings during collection', flush=True)
     expect(companion.locator('[data-speaker-card]')).to_contain_text(notes)
     tab('a').click()
     expect(companion.get_by_text(notes, exact=True)).to_have_count(0)
-    companion.get_by_label('课堂显示名').fill('验收甲同学')
-    button(companion, '加入并作答').click()
+    companion.get_by_label('输入你的姓名或昵称').fill('验收甲同学')
+    button(companion, '加入课堂并答题').click()
     answer(companion, 0, '验收甲同学认为首轮前提支持这个结论。')
     tab('b').click()
     expect(companion.locator('[data-inline-join]')).to_be_visible()
-    companion.get_by_label('课堂显示名').fill('验收乙同学')
-    button(companion, '加入并作答').click()
+    companion.get_by_label('输入你的姓名或昵称').fill('验收乙同学')
+    button(companion, '加入课堂并答题').click()
     answer(companion, 1, '验收乙同学认为还需要独立反例验证。')
     expect(main.locator('.inline-live-count b')).to_have_text('2')
     assert teacher.evaluate('''() => {
@@ -518,38 +686,49 @@ with TemporaryDirectory(prefix='offline-', dir=QA) as folder, sync_playwright() 
     expect(main.locator('[data-draw-result]')).to_be_visible()
     expect(projector.locator('[data-draw-result]')).to_have_count(0)
     tab('b').click()
-    expect(companion.get_by_text('已提交，公布前可修改。')).to_be_visible()
+    expect(companion.get_by_text('已提交，老师公布前都可以修改。')).to_be_visible()
 
     teacher.evaluate('document.activeElement.blur()')
     teacher.keyboard.press('Enter')
     expect(main.locator('[data-inline-branch]')).to_be_visible()
-    expect(button(main, '开启第二轮')).to_be_visible()
+    settings(teacher)
+    teacher.locator('[data-pref="showRehearsalTools"]').uncheck()
+    teacher.get_by_role('button', name='关闭对话框').click()
+    expect(more.locator('[data-inline-action=demoFill]')).to_be_disabled()
+    expect(more.locator('[data-inline-action=resetActivity]')).to_be_enabled()
+    settings(teacher)
+    teacher.locator('[data-pref="showRehearsalTools"]').check()
+    teacher.get_by_role('button', name='关闭对话框').click()
+    expect(button(main, '开启第 2 轮改答')).to_be_visible()
     expect(projector.locator('.inline-reason-split article')).to_have_count(2)
-    excerpts = projector.locator('.inline-excerpts')
-    expect(excerpts).to_be_visible()
-    expect(excerpts).not_to_contain_text('验收甲同学')
-    expect(excerpts).not_to_contain_text('验收乙同学')
+    expect(projector.locator('.inline-reason-split')).not_to_contain_text('验收甲同学')
+    expect(projector.locator('.inline-reason-split')).not_to_contain_text('验收乙同学')
+    expect(projector.locator('.inline-excerpts')).to_have_count(0)
+    show_excerpts(main)
+    excerpts = main.locator('.inline-excerpts')
     excerpt_b = excerpts.locator('[data-inline-excerpt]').nth(1)
     excerpt_b.click()
     expect(excerpt_b).to_have_attribute('aria-pressed', 'true')
     expect(excerpts.get_by_text('独立反例', exact=False)).to_be_visible()
     assert_projection_fits(projector)
+    print('PASS: first reveal, anonymous comparison and teacher excerpts', flush=True)
 
     main.locator('[data-inline-branch]').select_option(index=1)
-    button(main, '开启第二轮').click()
-    expect(button(main, '公布二轮结果')).to_be_visible()
+    button(main, '开启第 2 轮改答').click()
+    expect(button(main, '公布第 2 轮结果')).to_be_visible()
     answer(companion, 1, '复核反例后，我保留判断。')
     tab('a').click()
     answer(companion, 1, '复核了条件，我调整结论。')
     expect(main.locator('.inline-live-count b')).to_have_text('2')
-    button(main, '公布二轮结果').click()
-    expect(projector.locator('.inline-round-shift').first).to_contain_text('首轮')
-    expect(projector.locator('.inline-round-shift').first).to_contain_text('二轮')
-    expect(projector.locator('.inline-round-shift').first).to_contain_text('pp')
+    button(main, '公布第 2 轮结果').click()
+    expect(projector.locator('.inline-round-shift').first).to_contain_text('第 1 轮')
+    expect(projector.locator('.inline-round-shift').first).to_contain_text('第 2 轮')
+    expect(projector.locator('.inline-round-shift').first).to_contain_text(re.compile(r'提升 \d+%|下降 \d+%|持平'))
     expect(projector.locator('.inline-paired')).to_contain_text('1 / 2')
     assert_projection_fits(projector)
-    button(main, '完成本页 · 发速查卡').click()
+    button(main, '揭晓解析 · 发送速查卡').click()
     expect(companion.get_by_text('本课速查（1）')).to_be_visible()
+    print('PASS: first activity completed', flush=True)
 
     student = context.new_page()
     student.set_viewport_size(PHONE)
@@ -564,35 +743,37 @@ with TemporaryDirectory(prefix='offline-', dir=QA) as folder, sync_playwright() 
     main.locator('[data-lecture-page]').select_option('0')
     student.locator('[data-inline-action=bookmark]').click()
     student.locator('[data-inline-action=slidePulse]').click()
-    expect(projector.locator('.stage-filmstrip')).to_contain_text('?2')
+    expect(main.locator('.native-filmstrip')).to_contain_text('?2')
+    expect(projector.locator('.stage-filmstrip')).not_to_contain_text('?2')
     main.locator('[data-lecture-page]').select_option(str(second_index))
     button(main, '开启本页互动').click()
-    expect(button(main, '公布结果')).to_be_visible()
+    expect(button(main, '公布第 1 轮结果')).to_be_visible()
     room_code = parse_qs(urlsplit(lecture_url).query)['room'][0]
     second_lesson = teacher.evaluate('''code => JSON.parse(localStorage.getItem('polyphony.v1.' + code)).lesson''', room_code)
     choices = [option['id'] for option in second_lesson['options']]
     correct = choices.index(second_lesson['correctOptionId'])
     wrong = [index for index in range(len(choices)) if index != correct]
-    student.get_by_label('课堂显示名').fill('验收丙同学')
-    button(student, '加入并作答').click()
+    student.get_by_label('输入你的姓名或昵称').fill('验收丙同学')
+    button(student, '加入课堂并答题').click()
     own_a_second = '我的跨页轨迹甲：我对第二个机制提出一个条件。'
     own_c_second = '我的跨页轨迹丙：先看看边界是否会改变。'
     answer(companion, wrong[0], own_a_second)
     answer(student, wrong[-1], own_c_second)
-    button(main, '🧪 注入演练样本').click()
+    button(main, '🧪 模拟作答').click()
     expect(main.locator('.inline-live-count')).to_contain_text('模拟')
-    button(main, '公布结果').click()
-    expect(main.locator('.inline-excerpts')).to_be_visible()
-    button(main, '开启第二轮').click()
+    button(main, '公布第 1 轮结果').click()
+    show_excerpts(main)
+    button(main, '开启第 2 轮改答').click()
     answer(companion, correct, '复核页内证据，甲修订第二个初判。')
     answer(student, correct, '复核页内证据，丙修订第二个初判。')
-    button(main, '🧪 注入演练样本').click()
+    button(main, '🧪 模拟作答').click()
     expect(main.locator('.inline-live-count')).to_contain_text('模拟')
-    button(main, '公布二轮结果').click()
+    button(main, '公布第 2 轮结果').click()
     expect(main.locator('.inline-round-shift').first).to_be_visible()
-    expect(main.locator('.inline-excerpts')).to_be_visible()
-    button(main, '完成本页 · 发速查卡').click()
+    show_excerpts(main)
+    button(main, '揭晓解析 · 发送速查卡').click()
     expect(companion.get_by_text('本课速查（2）')).to_be_visible()
+    print('PASS: second activity completed', flush=True)
 
     companion.locator('.native-takeaways summary').click()
     a_report = download_review(teacher, companion.locator(f'.native-takeaways {REVIEW_DOWNLOAD}'), target_dir / 'seat-a.html')
@@ -603,12 +784,13 @@ with TemporaryDirectory(prefix='offline-', dir=QA) as folder, sync_playwright() 
     for keyword in ['首轮', '二轮', '待复习', '有疑问']:
         expect(a_report.locator('body')).to_contain_text(keyword)
     a_report.close()
+    print('PASS: personal review preserves seat isolation', flush=True)
 
-    button(main, '🖥+📱 同屏演示').click()
+    button(main, '🖥+📱 同屏彩排').click()
     expect(companion).to_be_hidden()
     expect(companion.locator('[data-native-player]')).to_have_count(0)
     teacher.locator('.native-player-bar .presenter-more > summary').click()
-    button(teacher, '结束上课').click()
+    button(teacher, '结束本节课').click()
     ended_review = download_review(student, student.locator(f'.lecture-ended > {REVIEW_DOWNLOAD}'), target_dir / 'ended-student.html')
     expect(ended_review.locator('body')).to_contain_text(own_c_second)
     expect(ended_review.locator('body')).to_contain_text('复核页内证据，丙修订第二个初判。')
@@ -696,11 +878,11 @@ A[采集] -->|采样| B[记录]
     expect(teacher.locator('math[display=block] mfrac')).not_to_have_count(0)
     button(teacher, '开始上课').click()
     expect(teacher.locator('.native-canvas .slide-diagram svg')).to_be_visible()
-    button(teacher, '🖥+📱 同屏演示').click()
+    button(teacher, '🖥+📱 同屏彩排').click()
     arrows = teacher.locator('.slide-diagram marker')
     expect(arrows).to_have_count(2)
     assert arrows.nth(0).get_attribute('id') != arrows.nth(1).get_attribute('id')
-    button(teacher.locator('.native-split-stage'), '🖥+📱 同屏演示').click()
+    button(teacher.locator('.native-split-stage'), '🖥+📱 同屏彩排').click()
     projector.goto(room_view(teacher.url, 'stage'))
     expect(projector.locator('.slide-diagram svg')).to_be_visible()
     expect(projector.locator('math[display=block] mfrac')).not_to_have_count(0)
@@ -712,26 +894,27 @@ A[采集] -->|采样| B[记录]
     print('PASS: Markdown editor preview, native MathML and both diagram fences at 1080p', flush=True)
 
     teacher.locator('.shell-nav [data-nav=materials]').click()
-    button(teacher, 'AI 备课').click()
-    teacher.get_by_label('课程和授课对象').fill('大学统计 · 一年级')
-    teacher.get_by_label('本节课讲什么').fill('样本估计；抽样误差；置信区间')
+    button(teacher, 'AI 生成新课件').click()
+    teacher.get_by_label('课程名称与面向对象').fill('大学统计 · 一年级')
+    teacher.get_by_label('这节课准备讲什么').fill('样本估计；抽样误差；置信区间')
     teacher.locator('[data-author-form] [name=pageCount]').select_option('48')
     teacher.locator('[data-author-form] [name=density]').select_option('balanced')
-    button(teacher, '生成课件').click()
+    button(teacher, '生成互动课件').click()
     expect(teacher.get_by_text('48 页 · 10 个互动')).to_be_visible()
     expect(teacher.locator('[data-long-horizon]')).to_contain_text('阶段 3/3')
     print('PASS: 48-page authoring, adaptive layouts, layout persistence and teacher-only diagnostics', flush=True)
     context.close()
 
     context = browser.new_context(viewport=PROJECTION, offline=True)
+    context.set_default_timeout(15000)
     watch_offline(context, errors, network)
     demo = context.new_page()
     demo_file = target_dir / 'demo.html'
     copyfile(ROOT / '共演智课-单文件离线演示版.html', demo_file)
     demo.goto(demo_file.as_uri())
-    expect(button(demo, '导入课件')).to_be_visible()
-    expect(button(demo, 'AI 备课')).to_be_visible()
-    expect(demo.get_by_role('heading', name='我的备课版本库')).to_be_visible()
+    expect(button(demo, '导入已有课件')).to_be_visible()
+    expect(button(demo, 'AI 生成新课件')).to_be_visible()
+    expect(demo.get_by_role('heading', name='我的课件库')).to_be_visible()
     expect(demo.locator('.harness-pipeline > li')).to_have_count(5)
     toggle = demo.locator('[data-demo-toggle]')
     expect(toggle).to_have_text(re.compile('示范课与导览'))
@@ -748,7 +931,11 @@ A[采集] -->|采样| B[记录]
     expect(demo.locator('[data-adaptation-mode=preserve]')).to_be_visible()
     demo.locator('[data-run-harness]').click()
     expect(demo.locator('.harness-pipeline [data-state=complete]')).to_have_count(5)
-    demo.locator('.prep-preview').get_by_text('生成详情', exact=True).click()
+    expect(demo.locator('[data-prep-receipt] details')).to_have_count(0)
+    settings(demo)
+    demo.locator('[data-pref="showAdvancedPrepLogs"]').check()
+    demo.get_by_role('button', name='关闭对话框').click()
+    demo.locator('.prep-preview').get_by_text('查看备课生成详情', exact=True).click()
     demo.locator('[data-receipt]').click()
     expect(demo.locator('dialog[open]')).to_contain_text('M99')
     expect(demo.locator('dialog[open]')).to_contain_text('"simulated": true')
@@ -780,7 +967,7 @@ A[采集] -->|采样| B[记录]
             if slide.get('interaction'):
                 button(main, '开启本页互动').click()
                 expect(side.locator('.native-inline')).to_be_visible()
-                expect(side.locator('.native-inline .inline-heading b')).to_contain_text('R1')
+                expect(side.locator('.native-inline .inline-heading b')).to_contain_text('第 1 轮')
                 interactions_checked += 1
     assert (slides_checked, interactions_checked) == (32, 9)
     print(f'PASS: 3 demo previews, 3 one-click split launches, {slides_checked} teacher/student page pairs and {interactions_checked} page-embedded interactions', flush=True)
@@ -791,11 +978,12 @@ A[采集] -->|采样| B[记录]
     expect(main.locator('[data-lecture-page]')).to_have_value('6')
     expect(main.locator('.native-inline')).to_be_visible()
     expect(main.locator('[data-inline-step-artifact]')).to_contain_text('swap_bug')
-    button(main, '🧪 注入演练样本').click()
-    expect(main.locator('.inline-live-count')).to_contain_text('含12份模拟')
+    button(main, '🧪 模拟作答').click()
+    expect(main.locator('.inline-live-count')).to_contain_text('含 12 份模拟')
     button(main, '🔄 重置本页互动').click()
     expect(main.locator('.inline-live-count b')).to_have_text('0')
-    demo.get_by_role('link', name='交互模组库', exact=True).click()
+    settings(demo)
+    demo.locator('[data-settings-nav=lab]').click()
     button(demo, 'Harness 架构与契约同屏').click()
     expect(demo.locator('.v4-architecture-panel')).to_be_visible()
 
@@ -805,7 +993,7 @@ A[采集] -->|采样| B[记录]
     curves = demo.locator('.module-curve clipPath')
     expect(curves).to_have_count(2)
     assert curves.nth(0).get_attribute('id') != curves.nth(1).get_attribute('id')
-    button(demo.locator('.native-split-stage'), '🖥+📱 同屏演示').click()
+    button(demo.locator('.native-split-stage'), '🖥+📱 同屏彩排').click()
     plot = demo.locator('[data-curve-plot]').first
     expect(plot).to_be_visible()
     button(demo, '📌 锁定对照曲线').click()
@@ -847,7 +1035,7 @@ A[采集] -->|采样| B[记录]
         live_errors = []
         page.on('pageerror', lambda error: live_errors.append(str(error)))
         page.goto(origin + '/?view=materials')
-        button(page, 'AI 备课').click()
+        button(page, 'AI 生成新课件').click()
         web_images = page.get_by_label('允许联网配图（开源科普图库）')
         expect(web_images).to_be_visible()
         expect(web_images).to_be_checked()

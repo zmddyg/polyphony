@@ -4,10 +4,10 @@ import { createMaterialNotebook, makeMaterialVersionId } from '../dist/core/mate
 
 const decks = JSON.parse(document.querySelector('#polyphony-demo-decks').textContent);
 const highlights = [
-  ['指针 P7 · swap_bug 逐行找茬', '从第一处空指针解引用找起'],
-  ['光学 P5 · 多缝衍射公式沙盒', '改变缝数并锁定对照曲线'],
-  ['英语 P8 · 盲盒 AI 辩友', '先给出立场，再检验质询所用的证据'],
-  ['全卷学情复盘', '三道题跑完两轮，查看模拟班各页结果'],
+  ['指针第 7 页 · 代码逐行找错', '从第一处空指针解引用找起'],
+  ['光学第 5 页 · 多缝衍射公式实验', '改变缝数并锁定对照曲线'],
+  ['英语第 8 页 · AI 反方观点讨论', '先给出立场，再检验对方论据'],
+  ['整节课后复盘', '三道题跑完两轮，查看模拟班各页学情'],
 ];
 
 const paragraph = text => text.split('\n').map(line => '> ' + line).join('\n');
@@ -158,16 +158,16 @@ function createExtension() {
         <aside id="demo-guide-panel" class="demo-guide-panel" data-demo-panel aria-labelledby="demo-guide-title" hidden>
           <header><h2 id="demo-guide-title">示范课与导览</h2>
             <button type="button" class="demo-guide-close" data-demo-close aria-label="收起示范课与导览">×</button></header>
-          <section class="demo-guide-section"><h3>📂 原稿活化快演</h3>
+          <section class="demo-guide-section"><h3>📂 体验课件导入</h3>
             <button class="demo-guide-action demo-guide-source" type="button" data-demo-source>载入 8 页 C 指针原稿</button>
-            <p>用内置原稿试跑五阶段编排，查看预设引文错误的修复回执。</p></section>
-          <section class="demo-guide-section"><h3>📚 三门完整示范实战课</h3>
+            <p>载入内置讲义原稿，体验自动嵌入课堂互动与投影预览。</p></section>
+          <section class="demo-guide-section"><h3>📚 三门完整示范课</h3>
             ${decks.map(({ label, score }, index) => `<article class="demo-guide-deck">
               <h4>${esc(label)} <small>${esc(score.pages.length)} 页</small></h4><div>
                 <button class="demo-guide-action" type="button" data-demo-preview="${index}">载入备课预览</button>
-                <button class="demo-guide-action demo-guide-teach" type="button" data-demo-teach="${index}">🖥+📱 直接同屏开讲</button>
+                <button class="demo-guide-action demo-guide-teach" type="button" data-demo-teach="${index}">🖥+📱 同屏彩排开讲</button>
               </div></article>`).join('')}</section>
-          <section class="demo-guide-section"><h3>⚡ 四大高光卡点直达</h3>
+          <section class="demo-guide-section"><h3>⚡ 四个典型互动场景直达</h3>
             <div class="demo-guide-highlights">${highlights.map(([title, detail], index) =>
               `<button class="demo-guide-action" type="button" data-demo-highlight="${index}"><b>${esc(title)}</b><small>${esc(detail)}</small></button>`
             ).join('')}</div></section><p class="demo-guide-status" data-demo-status role="status"></p></aside>`;

@@ -15,36 +15,36 @@ import { renderPageEditor, normalizeEditedLesson, normalizeEditedSlide, reanchor
 import { universalLessons } from '../core/universal-lessons.mjs';
 
 const labels = {
-  'concept-diagnosis@1': '概念题',
-  'step-fault@1': '逐行找错',
-  'param-explorer@1': '参数实验',
-  'evidence-weighing@1': '证据讨论',
+  'concept-diagnosis@1': '概念选择题',
+  'step-fault@1': '步骤 / 代码找错',
+  'param-explorer@1': '动态公式实验',
+  'evidence-weighing@1': '观点与证据讨论',
 };
 const stages = {
-  ingest: '正在读取课件…', triage: '正在选择适合互动的页面…', synthesize: '正在生成课件内容…',
-  verify_repair: '正在检查题目与引用…', dryrun_compile: '正在试跑互动…',
+  ingest: '正在读取课件内容…', triage: '正在挑选适合加互动的页面…', synthesize: '正在编写讲义与互动题…',
+  verify_repair: '正在核对内容与公式…', dryrun_compile: '正在检查互动流程…',
 };
 const pageCounts = Array.from({ length: 43 }, (_, index) => index + 6);
 const toolBadges = {
-  search_media: ['🔎', 'search_media'],
-  plot_math_chart: ['📈', 'plot_math_chart'],
-  validate_math_and_diagram: ['∑', 'validate_math_and_diagram'],
-  lookup_reference: ['↗', 'lookup_reference'],
-  commit_slides: ['✓', 'commit_slides'],
-  revise_slide: ['✎', 'revise_slide'],
-  course_review: ['✨', '全卷自审'],
-  tool_protocol: ['⇄', '工具协议'],
+  search_media: ['🔎', '查找开源配图'],
+  plot_math_chart: ['📈', '绘制数理图表'],
+  validate_math_and_diagram: ['∑', '核对公式与图示'],
+  lookup_reference: ['↗', '查证参考资料'],
+  commit_slides: ['✓', '生成课件页'],
+  revise_slide: ['✎', '修订单页内容'],
+  course_review: ['✨', '全卷检查'],
+  tool_protocol: ['⇄', '工具调用'],
 };
-const toolStatuses = { running: '调用中', success: '完成', error: '待修正', info: '记录' };
+const toolStatuses = { running: '进行中', success: '完成', error: '待修正', info: '记录' };
 const densities = [
-  ['sparse', '紧凑'],
-  ['balanced', '标准'],
-  ['dense', '高频'],
+  ['sparse', '偏少（精简互动）'],
+  ['balanced', '适中（推荐）'],
+  ['dense', '丰富（高频互动）'],
 ];
 const adaptationModes = [
-  ['preserve', '原页无损活化', '保留原页画面与顺序，在合适的页内加入互动。'],
-  ['enhance', '原页升级 + 插拓展页', '保留原页，在难点后插入公式梳理、流程图或诊断页。'],
-  ['rebuild', '重构为平台原生课件', '用原稿文字、公式、表格与关键插图重新编排。'],
+  ['preserve', '保留原页 + 加入互动', '保持原有画面与顺序，在合适的难点页嵌入互动题。'],
+  ['enhance', '保留原页 + 补充拓展页', '保留原页，在难点后插入公式梳理、图示或小测拓展页。'],
+  ['rebuild', '重新排版为互动课件', '提取原稿文字、公式、表格与插图，重新排成清爽大屏讲义。'],
 ];
 const legacyKinds = new Set(['ppt', 'pptx', 'pdf', 'markdown', 'md', 'txt', 'text']);
 const defaultSettings = { pageCount: 10, density: 'balanced', pacingMode: 'stem-60s', enableWebImages: true };
@@ -319,14 +319,14 @@ export function renderMaterialWorkspace(root, ctx) {
   }
 
   function renderToolTrace(events) {
-    return `<header><h3>Agent 工具调用轨迹</h3>${events.length ? `<small>${events.length} 条</small>` : ''}</header>
+    return `<header><h3>后台工具调用记录</h3>${events.length ? `<small>${events.length} 条</small>` : ''}</header>
       ${events.length ? `<ol data-tool-log tabindex="0" aria-label="工具调用详情">${events.toReversed().map(event => {
         const [mark, tool] = Object.hasOwn(toolBadges, event.tool) ? toolBadges[event.tool] : ['·', event.tool];
         const status = Object.hasOwn(toolStatuses, event.status) ? event.status : 'info';
         return `<li data-tool-status="${status}"><span aria-hidden="true">${mark}</span><div>
           <b>${e(tool)}</b>${event.detail ? `<small>${e(event.detail)}</small>` : ''}
           <p>${e(event.summary)}</p></div><span class="harness-tool-state">${toolStatuses[status]}</span></li>`;
-      }).join('')}</ol>` : '<p class="harness-tool-empty">调用工具后在此显示查证、配图、绘图与校验结果。</p>'}`;
+      }).join('')}</ol>` : '<p class="harness-tool-empty">开始备课后，这里会记录查证、配图、绘图与检查结果。</p>'}`;
   }
 
   function refreshAgentTools() {
@@ -373,8 +373,8 @@ export function renderMaterialWorkspace(root, ctx) {
   function harnessHeading() {
     const active = currentReceipt();
     const waiting = active?.failures?.length || workspace.unfinishedRun?.error;
-    return `<div class="harness-head"><span class="harness-orbit">◉</span><div><h2>Agent Harness</h2><p>五阶段实时编排看板</p></div>
-      <span class="harness-ready">${activeWork ? '编排进行中' : waiting ? '待重试' : '准备就绪'}</span></div>
+    return `<div class="harness-head"><span class="harness-orbit">◉</span><div><h2>AI 备课详细日志</h2><p>后台生成与检查步骤（可在设置中关闭）</p></div>
+      <span class="harness-ready">${activeWork ? '正在生成' : waiting ? '有待重试' : '准备就绪'}</span></div>
       ${longHorizon(active?.longHorizon)}`;
   }
 
@@ -382,19 +382,26 @@ export function renderMaterialWorkspace(root, ctx) {
     const active = currentReceipt();
     const compiled = workspace.result?.lectureScore.pages;
     const pageTotal = compiled?.reduce((count, page) => count + 1 + page.adopted.length, 0);
-    const statuses = { complete: '验证通过', running: '正在处理', failed: '待重试' };
+    const statuses = { complete: '已完成', running: '处理中', failed: '待重试' };
+    const plainStageTitles = {
+      ingest: '读取并整理原稿结构',
+      triage: '规划教学节奏与互动点',
+      synthesize: '编写讲义与随堂互动题',
+      verify_repair: '核对公式、引用与内容',
+      dryrun_compile: '检查互动流程并打包',
+    };
     return `<ol class="harness-pipeline">${HARNESS_STAGES.map((stage, index) => {
         const state = active?.stages?.find(entry => entry.id === stage.id)?.status ?? 'pending';
         const repairs = stage.id === 'verify_repair' ? active?.repairs ?? [] : [];
         return `<li data-stage="${stage.id}" data-state="${e(state)}"><span>${state === 'complete' ? '✓' : String(index + 1).padStart(2, '0')}</span>
-          <div><b>${e(stage.title)}</b><small>${statuses[state] ?? '等待编排'}</small>
-          ${repairs.map(r => `<p class="harness-repair">P${e(r.pageNumber ?? '—')} · ${e(r.beforeSummary ?? r.issue)} → ${e(r.afterSummary ?? '完成复验')}</p>`).join('')}</div><i></i></li>`;
+          <div><b>${e(plainStageTitles[stage.id] ?? stage.title)}</b><small>${statuses[state] ?? '等待开始'}</small>
+          ${repairs.map(r => `<p class="harness-repair">第 ${e(r.pageNumber ?? '—')} 页 · ${e(r.beforeSummary ?? r.issue)} → ${e(r.afterSummary ?? '已修正')}</p>`).join('')}</div><i></i></li>`;
       }).join('')}</ol><div class="harness-summary">
-      <b>${compiled ? pageTotal + ' 页讲义 · ' + compiled.filter(page => page.interaction).length + ' 个互动' : '从任意课程出发'}</b>
-      <span>来源可追溯 · 单页容错 · 双轮预演</span></div>`;
+      <b>${compiled ? pageTotal + ' 页讲义 · ' + compiled.filter(page => page.interaction).length + ' 个课堂互动' : '随时开始备课'}</b>
+      <span>原稿可追溯 · 自动核对 · 开课即用</span></div>`;
   }
   function library() {
-    return `<section class="prep-card version-library" data-prep-library><h2>我的备课版本库</h2>${versions.length?versions.map(v=>`<div class="version-row"><div><b>${renderRichMathHtml(v.title || v.name)}</b><small>${v.pageCount} 页 · ${v.memoryCount ?? 0} 条记忆</small></div><button class="text-button" type="button" data-open-version="${e(v.versionId)}" ${busy?'disabled':''}>继续打开</button><button class="text-button" type="button" data-delete-version="${e(v.versionId)}" ${busy?'disabled':''}>删除版本</button></div>`).join(''):'<p class="prep-note">导入或生成课件后，会在本机保存可继续编辑的版本。</p>'}</section>`;
+    return `<section class="prep-card version-library" data-prep-library><h2>我的课件库</h2>${versions.length?versions.map(v=>`<div class="version-row"><div><b>${renderRichMathHtml(v.title || v.name)}</b><small>${v.pageCount} 页${v.memoryCount ? ' · ' + v.memoryCount + ' 条错题提醒' : ''}</small></div><button class="text-button" type="button" data-open-version="${e(v.versionId)}" ${busy?'disabled':''}>打开继续编辑</button><button class="text-button" type="button" data-delete-version="${e(v.versionId)}" ${busy?'disabled':''}>删除</button></div>`).join(''):'<p class="prep-note">导入或生成课件后，会自动保存在本机，方便下次继续修改或开课。</p>'}</section>`;
   }
   function resumeDraft() {
     return recent ? `<div class="prep-recent"><button type="button" class="plain-button" data-resume-draft ${busy ? 'disabled' : ''}>继续上次备课</button><small>${renderRichMathHtml(recent.title)}</small></div>` : '';
@@ -425,39 +432,39 @@ export function renderMaterialWorkspace(root, ctx) {
     const { configured, fastConfigured } = ctx.providerSummary ?? {};
     const canUseModel = configured || fastConfigured;
     if (workspace.mode === 'native') {
-      return `<section class="prep-card"><div class="prep-card-head"><h2>AI 备课</h2><button class="text-button" data-source-mode="import" ${busy ? 'disabled' : ''}>改用导入课件</button></div>
+      return `<section class="prep-card"><div class="prep-card-head"><h2>AI 生成新课件</h2><button class="text-button" data-source-mode="import" ${busy ? 'disabled' : ''}>返回导入已有课件</button></div>
         <form class="prep-form" data-author-form>
-          <label>课程和授课对象<input name="course" placeholder="例如：大一软件技术基础" value="${e(spec.course)}" maxlength="300" required ${busy ? 'disabled' : ''}></label>
-          <label>本节课讲什么<textarea name="topic" rows="4" placeholder="填写主题、重难点或想讨论的问题" maxlength="8000" required ${busy ? 'disabled' : ''}>${e(spec.topic)}</textarea></label>
-          ${canUseModel ? '' : `<p class="prep-note">当前可生成本地备课框架。<button type="button" class="text-button" data-prep-provider ${busy ? 'disabled' : ''}>连接模型</button></p>`}
+          <label>课程名称与面向对象<input name="course" placeholder="例如：大一软件技术基础 / 大学英语" value="${e(spec.course)}" maxlength="300" required ${busy ? 'disabled' : ''}></label>
+          <label>这节课准备讲什么<textarea name="topic" rows="4" placeholder="写下本节主题、核心难点或想让全班讨论的问题" maxlength="8000" required ${busy ? 'disabled' : ''}>${e(spec.topic)}</textarea></label>
+          ${canUseModel ? '' : `<p class="prep-note">当前未连 AI 接口，也可先生成本地讲义框架。<button type="button" class="text-button" data-prep-provider ${busy ? 'disabled' : ''}>去连接 AI 模型</button></p>`}
           <div class="prep-options prep-native-settings">${authorSettings(spec)}</div>
-          <button class="action-primary prep-primary" type="submit" ${busy ? 'disabled' : ''}>生成课件</button>
+          <button class="action-primary prep-primary" type="submit" ${busy ? 'disabled' : ''}>生成互动课件</button>
         </form></section>`;
     }
     return `<section class="prep-card prep-entry" data-upload-zone>
       <div class="prep-entry-actions">
-        <button class="action-primary prep-primary" type="button" data-upload ${busy ? 'disabled' : ''}>导入课件</button>
-        <button class="plain-button prep-primary" type="button" data-source-mode="native" ${busy ? 'disabled' : ''}>AI 备课</button>
+        <button class="action-primary prep-primary" type="button" data-upload ${busy ? 'disabled' : ''}>导入已有课件</button>
+        <button class="plain-button prep-primary" type="button" data-source-mode="native" ${busy ? 'disabled' : ''}>AI 生成新课件</button>
       </div>
-      <p class="prep-note">拖入 PPT、PPTX、PDF、Markdown、TXT 或共演课件，也可以<button type="button" class="text-button" data-paste ${busy ? 'disabled' : ''}>粘贴 Markdown / 多页讲义</button>。</p>
+      <p class="prep-note">支持直接拖入 PPT、PPTX、PDF、Markdown、TXT 或已保存的课件文件，也可以<button type="button" class="text-button" data-paste ${busy ? 'disabled' : ''}>直接粘贴多页讲义</button>。</p>
       <div data-prep-recent>${resumeDraft()}</div>
     </section>`;
   }
 
   function receiptDetails(result) {
     const receipt = result?.harnessReceipt;
-    if (!receipt) return '';
-    return `<details class="prep-options"><summary>生成详情</summary><ul>
+    if (!receipt || !ctx.prefs?.showAdvancedPrepLogs) return '';
+    return `<details class="prep-options"><summary>查看备课生成详情</summary><ul>
       ${receipt.stages.map(stage => `<li>${e(stage.title)}${stage.status === 'complete' ? ' · 完成' : ''}</li>`).join('')}
-      ${(receipt.repairs ?? []).map(repair => `<li>${repair.pageNumber ? '第 ' + repair.pageNumber + ' 页 · ' : ''}${repair.status === 'fallback' ? '已使用本地方案' : '已修复'} · ${e(repair.issue)}<p>${e(repair.beforeSummary ?? '原输出未通过校验')} → ${e(repair.afterSummary ?? '逐页复验通过')}</p></li>`).join('')}
-    </ul><button type="button" class="text-button" data-receipt>查看完整护栏回执</button></details>`;
+      ${(receipt.repairs ?? []).map(repair => `<li>${repair.pageNumber ? '第 ' + repair.pageNumber + ' 页 · ' : ''}${repair.status === 'fallback' ? '已使用本地方案' : '已自动修正'} · ${e(repair.issue)}<p>${e(repair.beforeSummary ?? '原内容未通过检查')} → ${e(repair.afterSummary ?? '已复核通过')}</p></li>`).join('')}
+    </ul><button type="button" class="text-button" data-receipt>查看完整生成记录</button></details>`;
   }
 
   function adaptationPanel(material, result) {
     if (!legacyKinds.has(material.type) || result?.source === 'json-import' || result?.harnessReceipt?.adaptedPages?.length) return '';
     return `<form class="prep-adaptation" data-adapt-material aria-labelledby="adaptation-heading">
-      <h3 id="adaptation-heading">原稿迁移方式</h3>
-      <details class="prep-options"><summary>编排设置</summary>${authorSettings(workspace.adaptation)}</details>
+      <h3 id="adaptation-heading">选择课件升级方式</h3>
+      <details class="prep-options"><summary>更多排版与互动选项</summary>${authorSettings(workspace.adaptation)}</details>
       <div class="prep-adaptation-modes">${adaptationModes.map(([mode, title, summary]) =>
         `<button type="submit" name="adaptationMode" value="${mode}" data-adaptation-mode="${mode}"
           ${mode === 'preserve' ? 'data-run-harness' : ''} aria-label="${e(title)}" aria-describedby="adaptation-${mode}" ${busy ? 'disabled' : ''}>
@@ -485,24 +492,24 @@ export function renderMaterialWorkspace(root, ctx) {
       </header>
       ${adaptationPanel(material, result)}
       ${workspace.message ? '<p class="prep-note">' + e(workspace.message) + '</p>' : ''}
-      ${receiptDetails(result)}
+      <div data-prep-receipt>${receiptDetails(result)}</div>
       <div class="prep-preview-grid">
         <nav class="prep-page-list" aria-label="课件页">${entries.map(({page: original, supplement: extension}, i) =>
           `<button type="button" data-page="${i}" ${extension ? 'data-supplemental' : ''} aria-current="${i === index ? 'page' : 'false'}" ${busy ? 'disabled' : ''}>
             <span>${extension ? '↳' : original.number}</span><span><span data-prep-page-title>${renderRichMathHtml(extension?.title ?? original.title)}</span>
-            ${extension ? `<small class="prep-supplement-tag">原稿第 ${original.number} 页拓展</small>` : memoriesFor(original).length ? '<small class="page-memory-badge">🧠 往届记忆</small>' : ''}</span>
+            ${extension ? `<small class="prep-supplement-tag">原稿第 ${original.number} 页拓展</small>` : memoriesFor(original).length ? '<small class="page-memory-badge">🧠 往届提醒</small>' : ''}</span>
             ${!extension && interactions.has(original.number) ? '<i aria-label="有互动"></i>' : ''}</button>`).join('')}</nav>
         <div class="prep-slide">
-          ${page && !supplement && memoriesFor(page).length ? `<aside class="page-memory"><b>🧠 往届误区</b><p>${e(memoriesFor(page).map(memoryText).join("；"))}</p></aside>` : ''}
+          ${page && !supplement && memoriesFor(page).length ? `<aside class="page-memory"><b>🧠 往届易错提醒</b><p>${e(memoriesFor(page).map(memoryText).join("；"))}</p></aside>` : ''}
           <div class="prep-slide-view">
-            <div class="prep-slide-toolbar"><h3>16:9 讲台预览</h3>
-              ${lesson ? `<button class="plain-button" type="button" data-preview-activity aria-pressed="${showActivity}">预览页内互动</button>` : ''}
+            <div class="prep-slide-toolbar"><h3>投影大屏预览</h3>
+              ${lesson ? `<button class="plain-button" type="button" data-preview-activity aria-pressed="${showActivity}">预览随堂互动</button>` : ''}
             </div>
             <div class="native-canvas prep-slide-stage" data-surface-role="teacher"><div class="native-layout${showActivity ? ' has-inline-interaction' : ''}">
               <div data-native-slide data-page-preview></div>
               ${lesson ? `<aside class="native-inline" data-inline-widget ${showActivity ? '' : 'hidden'} aria-label="本页互动预览">
                 <div class="inline-content">
-                  <header class="inline-heading"><span>${e(labels[lesson.activityId] ?? '互动题')}</span><b>首轮 · R1</b></header>
+                  <header class="inline-heading"><span>${e(labels[lesson.activityId] ?? '互动题')}</span><b>第 1 轮 · 独立作答</b></header>
                   <p class="inline-prompt">${renderRichMathHtml(lesson.prompt)}</p>
                   <div data-module-preview>${moduleHtml(lesson, {phase:'collect',round:1,responses:[]})}</div>
                   ${lesson.activityId === 'step-fault@1' ? '' : '<div class="inline-choice-list">' + lesson.options.map(option =>
@@ -616,15 +623,16 @@ export function renderMaterialWorkspace(root, ctx) {
     const previousList = paintedMaterial === material && root.querySelector('.prep-page-list');
     const listPosition = previousList ? { left: previousList.scrollLeft, top: previousList.scrollTop } : null;
     paintedMaterial = material;
-    root.innerHTML = `<section class="prep-workspace v3-home"><header class="v3-page-heading"><div><h1>双源备课，同页共演。</h1><p>让原稿脉络与全班的思考，在同一页相遇。</p></div></header>
+    const showAdvanced = Boolean(ctx.prefs?.showAdvancedPrepLogs);
+    root.innerHTML = `<section class="prep-workspace v3-home"><header class="v3-page-heading"><div><span class="ed-eyebrow">COURSE STUDIO · 备课中心</span><h1>准备好你的这节课</h1><p>导入已有 PPT / PDF，或用 AI 快速整理带随堂互动的课件，一键开启大屏与学生同步上课。</p></div></header>
       <div class="prep-work-status"><p class="prep-progress" data-prep-progress role="status"></p>
-        ${activeWork ? '<button type="button" class="plain-button" data-cancel-authoring>取消编排</button>' : ''}</div>
+        ${activeWork ? '<button type="button" class="plain-button" data-cancel-authoring>取消生成</button>' : ''}</div>
       ${failure && failure !== workspace.unfinishedRun?.error ? `<p class="shell-entry-error" role="alert">${e(failure)}</p>` : ''}
       <div data-agent-failure-slot></div>
-      <div class="v4-author-grid">
+      <div class="v4-author-grid${showAdvanced ? '' : ' is-clean-prep'}">
         <div class="v4-source-column"><div data-agent-preview-slot></div>${startScreen()}${library()}</div>
-        <aside class="v3-harness" data-harness-panel><div data-harness-heading>${harnessHeading()}</div>
-          <section class="harness-tool-trace" data-agent-tools aria-label="Agent 工具调用轨迹"></section>
+        <aside class="v3-harness" data-harness-panel ${showAdvanced ? '' : 'hidden'}><div data-harness-heading>${harnessHeading()}</div>
+          <section class="harness-tool-trace" data-agent-tools aria-label="后台工具调用记录"></section>
           <div data-harness-status>${pipeline()}</div>
         </aside>
       </div>
@@ -656,7 +664,7 @@ export function renderMaterialWorkspace(root, ctx) {
             onSave: ({lesson, speakerNotes}) => {
               page.speakerNotes = speakerNotes;
               updateLesson(page, lesson);
-              workspace.message = '本页已通过契约、引文与双轮预演验证，修改已保存。';
+              workspace.message = '本页修改已保存并通过检查。';
               paint();
             },
           });
@@ -837,9 +845,13 @@ export function renderMaterialWorkspace(root, ctx) {
     if (resume) resume.onclick = () => void task('正在打开上次备课…', () => openVersion(recent.versionId));
   }
 
+  function wireReceipt() {
+    root.querySelectorAll('[data-receipt]').forEach(button=>button.onclick=()=>{const dialog=ctx.configureReceipt?.();if(dialog)return;const d=document.createElement('dialog');d.className='overlay-dialog';d.innerHTML='<h2>备课生成记录</h2><pre>'+e(JSON.stringify(workspace.result?.harnessReceipt ?? receipt,null,2))+'</pre><button type="button">关闭</button>';root.append(d);d.querySelector('button').onclick=()=>d.remove();d.addEventListener('cancel',()=>d.remove());d.showModal();});
+  }
+
   function wire() {
     wireLibrary();
-    root.querySelectorAll('[data-receipt]').forEach(button=>button.onclick=()=>{const dialog=ctx.configureReceipt?.();if(dialog)return;const d=document.createElement('dialog');d.className='overlay-dialog';d.innerHTML='<h2>护栏自修回执</h2><pre>'+e(JSON.stringify(workspace.result?.harnessReceipt ?? receipt,null,2))+'</pre><button type="button">关闭</button>';root.append(d);d.querySelector('button').onclick=()=>d.remove();d.addEventListener('cancel',()=>d.remove());d.showModal();});
+    wireReceipt();
     const click = (selector, action) => root.querySelector(selector)?.addEventListener('click', action);
     click('[data-agent-preview-slot]', event => {
       const button = event.target.closest('[data-agent-preview-page]');
@@ -976,11 +988,26 @@ export function renderMaterialWorkspace(root, ctx) {
     };
   }
 
+  function onPrefs(event) {
+    const previouslyAdvanced = Boolean(ctx.prefs?.showAdvancedPrepLogs);
+    ctx.prefs = { ...event.detail };
+    const showAdvanced = Boolean(ctx.prefs.showAdvancedPrepLogs);
+    root.querySelector('.v4-author-grid')?.classList.toggle('is-clean-prep', !showAdvanced);
+    const panel = root.querySelector('[data-harness-panel]');
+    if (panel) panel.hidden = !showAdvanced;
+    const receiptSlot = root.querySelector('[data-prep-receipt]');
+    if (receiptSlot && previouslyAdvanced !== showAdvanced) {
+      receiptSlot.innerHTML = receiptDetails(workspace.result);
+      wireReceipt();
+    }
+  }
+  window.addEventListener('polyphony:prefs', onPrefs);
   paint();
   void refreshLibrary().catch(()=>{});
   if(returnTarget?.versionId)void task('正在打开对应原页…',()=>openVersion(returnTarget.versionId,returnTarget.pageNumber));
   return () => {
     stopped = true;
+    window.removeEventListener('polyphony:prefs', onPrefs);
     activeWork?.abort();
     disposePreview?.();
     disposeEditor?.();
