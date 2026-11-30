@@ -222,19 +222,19 @@ export function stepFaultHtml(lesson,state={}, {selectable=false,selectedId=''}=
   const responses=(state.responses??[]).filter(r=>r.round===state.round);
   const total=responses.length;
   const first=(state.responses??[]).filter(r=>r.round===1);
-  return `<section class="module-artifact" data-artifact-lang="${esc(c.artifactLang)}"><header><strong>${renderRichMathHtml(c.artifactTitle)}</strong><span>${selectable?'点击你认为存在漏洞的那一步':'逐行证据审计'}</span></header><ol>${c.steps.map(s=>{
+  return `<section class="module-artifact" data-artifact-lang="${esc(c.artifactLang)}"><header><strong>${renderRichMathHtml(c.artifactTitle)}</strong><span>${selectable?'点击你认为最先出错的那一行':'逐行排查定位'}</span></header><ol>${c.steps.map(s=>{
     const share=total?Math.round(responses.filter(r=>r.optionId===s.id).length/total*100):0;
     const prior=first.length?Math.round(first.filter(r=>r.optionId===s.id).length/first.length*100):0;
     const correct=reveal && s.id===c.faultStepId;
     const content = c.artifactLang === 'code' ? `<code>${esc(s.content)}</code>`
       : `<span class="module-step-copy">${renderRichMathHtml(s.content, { block: c.artifactLang === 'math' })}</span>`;
-    return `<li class="${correct?'is-fault':''}" style="--share:${reveal?share:0}%"><${selectable?'button':'div'} ${selectable?`type="button" data-step-select="${esc(s.id)}" aria-pressed="${selectedId===s.id}"`:''} class="module-step"><b>${esc(s.line)}</b>${content}${reveal?`<em>${state.round===2?prior+'% → ':''}${share}% 怀疑此步${correct?' · 漏洞定位':''}</em>`:''}</${selectable?'button':'div'}></li>`;
+    return `<li class="${correct?'is-fault':''}" style="--share:${reveal?share:0}%"><${selectable?'button':'div'} ${selectable?`type="button" data-step-select="${esc(s.id)}" aria-pressed="${selectedId===s.id}"`:''} class="module-step"><b>${esc(s.line)}</b>${content}${reveal?`<em>${state.round===2?prior+'% → ':''}${share}% 选了这行${correct?' · 首个错误':''}</em>`:''}</${selectable?'button':'div'}></li>`;
   }).join('')}</ol>${reveal?`<p class="module-diagnosis">${renderRichMathHtml(c.faultDiagnosis??'')}</p>`:''}</section>`;
 }
 export function aiPeerHtml(lesson,state={}, {teacher=false,standalone=false}={}) {
   const c=lesson.moduleConfig;
   const shown=standalone || state.aiPeerRevealed;
-  return `<section class="module-evidence"><div class="module-dimensions">${c.dimensions.map(d=>`<span>${renderRichMathHtml(d)}</span>`).join('')}</div>${teacher?`<button type="button" class="module-peer-toggle" data-module-peer aria-pressed="${shown}">🤖 ${shown?'收起':'亮出'}盲盒 AI 辩友观点（供全班质询证伪）</button>`:''}${shown&&c.aiPeer?`<article class="module-peer"><header>🤖 ${renderRichMathHtml(c.aiPeer.persona)} <small>待质询观点</small></header><blockquote>${renderRichMathHtml(c.aiPeer.claim)}</blockquote><details><summary>查看原页证伪线索</summary><p>${renderRichMathHtml(c.aiPeer.flawHint)}</p></details></article>`:''}</section>`;
+  return `<section class="module-evidence"><div class="module-dimensions">${c.dimensions.map(d=>`<span>${renderRichMathHtml(d)}</span>`).join('')}</div>${teacher?`<button type="button" class="module-peer-toggle" data-module-peer aria-pressed="${shown}">🤖 ${shown?'收起':'展示'} AI 反方观点（供全班挑刺讨论）</button>`:''}${shown&&c.aiPeer?`<article class="module-peer"><header>🤖 ${renderRichMathHtml(c.aiPeer.persona)} <small>待检验观点</small></header><blockquote>${renderRichMathHtml(c.aiPeer.claim)}</blockquote><details><summary>查看反驳线索</summary><p>${renderRichMathHtml(c.aiPeer.flawHint)}</p></details></article>`:''}</section>`;
 }
 export function moduleHtml(lesson,state={},options={}) {
   if(!lesson.moduleConfig) return '';

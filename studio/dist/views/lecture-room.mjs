@@ -8,16 +8,25 @@ import { renderChallenge } from './challenge-lab.mjs';
 
 const players = new WeakMap();
 const presentations = new WeakMap();
-const names = {'concept-diagnosis@1':'概念诊断','step-fault@1':'逐行找茬','param-explorer@1':'公式沙盒','evidence-weighing@1':'证据权衡'};
+const names = {'concept-diagnosis@1':'概念思考','step-fault@1':'逐行找错','param-explorer@1':'公式实验','evidence-weighing@1':'观点讨论'};
 const publicPhases = new Set(['reveal', 'branch', 'closed']);
-const phaseNames = {collect:'独立作答', reveal:'本轮结果', branch:'机制讨论', closed:'本页已完成'};
+const phaseNames = {collect:'独立作答中', reveal:'本轮结果', branch:'分组讨论中', closed:'解析与总结'};
 const companionLabels = {a:'👤 学生 A', b:'👤 学生 B', remote:'📱 手机遥控'};
-const companionSwitchLabel = '🖥+📱 同屏演示';
+const companionSwitchLabel = '🖥+📱 同屏彩排';
 const btn = (action, label, extra = '') => `<button type="button" data-inline-action="${action}" ${extra}>${label}</button>`;
 const primary = (action, label) => btn(action, label, 'class="presenter-primary" aria-keyshortcuts="Enter"');
 const reviewDownload = () => btn('downloadReview', '📥 保存我的本课复习单（HTML）', 'class="native-review-download"');
 const disabled = condition => condition ? 'disabled' : '';
 const roundCount = state => state.responseCount ?? state.responses.filter(r => r.round === state.round).length;
+const friendlyOptionId = (id, codeLines = false) => {
+  const text = String(id ?? '');
+  return codeLines && /^S(\d+)$/i.test(text) ? `第 ${text.slice(1)} 行` : text;
+};
+const friendlyShift = diff => diff > 0 ? `提升 ${diff}%` : diff < 0 ? `下降 ${Math.abs(diff)}%` : '持平';
+const friendlyRoundTag = (phase, round) => {
+  if (phase === 'closed') return '本页已完成';
+  return `${phaseNames[phase] ?? ''} · 第 ${round} 轮${round === 2 ? '改答' : ''}`;
+};
 
 export function lectureTakeaways(state) {
   const cards = new Map((state.lectureTakeaways ?? []).map(s => [s.pageNumber, s]));
@@ -41,53 +50,83 @@ export function takeawayDrawerHtml(state, e, includeDownload = false) {
   </article>`).join('')}</details>`;
 }
 
-function distributionHtml(state, report, e) {
+function distributionHtml(state, report, e, { stage = false } = {}) {
   const secondRound = state.round === 2;
   const codeLines = state.lesson.activityId === 'step-fault@1';
   if (codeLines && !secondRound) return '';
   const percent = (tally, id) => tally.total ? Math.round((tally.counts[id] ?? 0) * 100 / tally.total) : 0;
-  return `<div class="inline-distribution${secondRound ? ' inline-distribution--paired' : ''}">${state.lesson.options.map(option => {
+  let options = state.lesson.options;
+  if (stage && codeLines && secondRound) {
+    const active = options.filter(option => percent(report.first, option.id) > 0 || percent(report.second, option.id) > 0 || option.id === state.lesson.correctOptionId);
+    if (active.length) options = active;
+  }
+  return `<div class="inline-distribution${secondRound ? ' inline-distribution--paired' : ''}">${options.map(option => {
     const first = percent(report.first, option.id), second = percent(report.second, option.id);
-    if (!secondRound) return `<div><span>${e(option.id)} · ${renderRichMathHtml(option.label)}</span><b>${report.first.counts[option.id] ?? 0}</b><i style="width:${first}%" aria-hidden="true"></i></div>`;
+    const idLabel = friendlyOptionId(option.id, codeLines);
+    if (!secondRound) return `<div><span>${e(idLabel)} · ${renderRichMathHtml(option.label)}</span><b>${report.first.counts[option.id] ?? 0} 票（${first}%）</b><i style="width:${first}%" aria-hidden="true"></i></div>`;
     const difference = second - first;
-    const label = codeLines ? e(option.id) : e(option.id) + ' · ' + renderRichMathHtml(option.label);
+    const label = codeLines ? e(idLabel) : e(idLabel) + ' · ' + renderRichMathHtml(option.label);
     return `<div class="inline-round-shift"><span>${label}</span>
-      <b>首轮 ${first}% → 二轮 ${second}%（${difference > 0 ? '+' : difference < 0 ? '−' : ''}${Math.abs(difference)}pp）</b>
+      <b>第 1 轮 ${first}% → 第 2 轮 ${second}%（${friendlyShift(difference)}）</b>
       <div class="inline-shift-tracks" aria-hidden="true"><div><span style="width:${first}%"></span></div><div><span style="width:${second}%"></span></div></div>
     </div>`;
   }).join('')}</div>`;
 }
 
-function excerptsHtml(state, e, currentOption) {
+function excerptsHtml(state, e, currentOption, { collapsible = false } = {}) {
   const excerpts = state.analysis?.optionExcerpts;
   if (!excerpts) return '';
+  const codeLines = state.lesson.activityId === 'step-fault@1';
   const choices = state.lesson.options.filter(option => excerpts[option.id]?.length);
   if (!choices.length) return '';
   const selected = choices.some(option => option.id === currentOption) ? currentOption : choices[0].id;
-  return `<section class="inline-excerpts" aria-label="选项代表原话">
-    <div class="inline-excerpt-tabs"><b>选项原话</b>${choices.map(({id}) =>
-      `<button type="button" data-inline-excerpt="${e(id)}" aria-pressed="${id === selected}">${e(id)}</button>`).join('')}</div>
+  const body = `<section class="inline-excerpts" aria-label="各选项学生原话">
+    <div class="inline-excerpt-tabs"><b>按选项看学生理由</b>${choices.map(({id}) =>
+      `<button type="button" data-inline-excerpt="${e(id)}" aria-pressed="${id === selected}">${e(friendlyOptionId(id, codeLines))}</button>`).join('')}</div>
     ${choices.map(({id}) => `<div class="inline-excerpt-quotes" data-excerpt-option="${e(id)}" ${id === selected ? '' : 'hidden'}>${excerpts[id].map(quote =>
       `<blockquote>${renderRichMathHtml(quote)}</blockquote>`).join('')}</div>`).join('')}
   </section>`;
+  return collapsible ? `<details class="console-excerpts-drawer"><summary>查看各选项学生原话（教师参考）</summary>${body}</details>` : body;
 }
 
-export function inlineResultsHtml(state, e, currentOption) {
+export function inlineResultsHtml(state, e, currentOption, role = 'teacher') {
+  const stage = role === 'stage';
+  const teacher = role === 'teacher';
+  const codeLines = state.lesson.activityId === 'step-fault@1';
   const responses = (state.responses ?? []).filter(r => r.round === state.round);
   const count = state.responseCount ?? responses.length;
   const simulated = state.simulatedResponseCount ?? responses.filter(r => r.simulated).length;
-  let html = `<div class="inline-live-count"><b>${count}</b> 份作答 · 第 ${state.round} 轮${simulated ? ` <span>含${simulated}份模拟</span>` : ''}</div>`;
+  const roundText = state.round === 2 ? '第 2 轮改答' : '第 1 轮独立作答';
+  const simNote = teacher && simulated ? ` <span>含 ${simulated} 份模拟</span>` : '';
+  let html = `<div class="inline-live-count"><b>${count}</b> 人已作答 · ${roundText}${simNote}</div>`;
   if (!publicPhases.has(state.phase)) return html;
+
   const report = cognitionReport(state);
-  html += distributionHtml(state, report, e);
+  const closed = state.phase === 'closed';
+  // Stage progressive disclosure: on 'closed', focus on final answer & summary without overwhelming 7 stacked sections.
+  if (!(stage && closed)) {
+    html += distributionHtml(state, report, e, { stage });
+  }
   const currentPair = state.analysis?.contrastPair;
   const pair = currentPair?.length ? currentPair : state.firstRoundAnalysis?.contrastPair ?? state.firstRoundContrastPair;
-  if (state.analysis?.summary && !pair?.length) html += '<p class="inline-analysis-note">' + renderRichMathHtml(state.analysis.summary) + '</p>';
-  if (pair?.length) html += `<div class="inline-reason-split">${pair.slice(0,2).map((p,i) =>
-    `<article class="reason-${i ? 'blue' : 'red'}"><b>${renderRichMathHtml(p.sideLabel ?? '理由对照')}</b><p>${renderRichMathHtml(p.quote)}</p></article>`).join('')}</div>`;
-  html += excerptsHtml(state, e, currentOption);
-  if (state.round === 2) html += `<div class="inline-paired">${report.paired.changed} / ${report.paired.total} 人改了答案${report.paired.source === 'simulated' && report.paired.total ? '（模拟）' : ''}${report.secondCorrect != null ? ' · 本轮正确率 '+report.secondCorrect+'%' : ''}</div>`;
-  if (state.phase === 'closed') html += `<div class="inline-feedback"><b>${state.lesson.correctOptionId ? '本页参考答案：'+e(state.lesson.correctOptionId) : '本页没有唯一标准立场'}</b><p>${renderRichMathHtml(state.lesson.takeaway?.summary ?? state.lesson.moduleConfig?.takeaway?.summary ?? '请用证据检验原判断。')}</p></div>`;
+  if (!(stage && closed)) {
+    if (state.analysis?.summary && !pair?.length) html += '<p class="inline-analysis-note">' + renderRichMathHtml(state.analysis.summary) + '</p>';
+    if (pair?.length) html += `<div class="inline-reason-split">${pair.slice(0,2).map((p,i) =>
+      `<article class="reason-${i ? 'blue' : 'red'}"><b>${renderRichMathHtml(p.sideLabel ?? (i ? '另一视角' : '常见想法'))}</b><p>${renderRichMathHtml(p.quote)}</p></article>`).join('')}</div>`;
+  }
+  if (teacher) {
+    html += excerptsHtml(state, e, currentOption, { collapsible: true });
+  }
+  if (state.round === 2) {
+    const simTag = teacher && report.paired.source === 'simulated' && report.paired.total ? '（含模拟）' : '';
+    html += `<div class="inline-paired">讨论后 ${report.paired.changed} / ${report.paired.total} 人改了答案${simTag}${report.secondCorrect != null ? ' · 本轮正确率 <b>'+report.secondCorrect+'%</b>' : ''}</div>`;
+  }
+  if (closed) {
+    const answerLabel = state.lesson.correctOptionId
+      ? '本页参考答案：' + e(friendlyOptionId(state.lesson.correctOptionId, codeLines))
+      : '本页为开放讨论题（无唯一标准答案）';
+    html += `<div class="inline-feedback"><b>${answerLabel}</b><p>${renderRichMathHtml(state.lesson.takeaway?.summary ?? state.lesson.moduleConfig?.takeaway?.summary ?? '请结合课堂证据回顾刚才的推理过程。')}</p></div>`;
+  }
   return html;
 }
 
@@ -196,25 +235,27 @@ function presenterControls(entry, active) {
   const first = state.round === 1;
   const collecting = state.phase === 'collect';
   const recommend = analysisAvailable && first
-    ? btn('analyze', '✨ AI 深化推荐', disabled(collecting || !roundCount(state)) + (collecting ? ' title="公布结果后可深化"' : '')) : '';
-  if (collecting) return primary('reveal', first ? '公布结果' : '公布二轮结果') + recommend;
-  if (!first) return primary('close', '完成本页 · 发速查卡');
+    ? btn('analyze', '✨ AI 总结思路', disabled(collecting || !roundCount(state)) + (collecting ? ' title="公布结果后可用"' : '')) : '';
+  if (collecting) return primary('reveal', first ? '公布第 1 轮结果' : '公布第 2 轮结果') + recommend;
+  if (!first) return primary('close', '揭晓解析 · 发送速查卡');
 
   const branches = state.lesson.branches;
   const preferred = entry.branchSelection ?? state.decision?.branchId ?? state.analysis?.recommendedId ?? branches[0]?.id;
   const selected = branches.some(branch => branch.id === preferred) ? preferred : branches[0]?.id;
-  return `<label class="inline-branch-control">讨论分支<select data-inline-branch>
+  return `<label class="inline-branch-control">讨论方向<select data-inline-branch>
     ${branches.map(branch => `<option value="${esc(branch.id)}" ${branch.id === selected ? 'selected' : ''}>${esc(branch.title)}</option>`).join('')}
-    </select></label>${primary('secondRound', '开启第二轮')}${recommend}`;
+    </select></label>${primary('secondRound', '开启第 2 轮改答')}${recommend}`;
 }
 
-function presenterTools(state, active, remote) {
+function presenterTools(entry, active, remote) {
+  const { state, prefs, demonstration } = entry.ctx;
   const draw = btn('draw', '🎲 随机抽签', disabled(!active || !state.responses.length));
   if (remote) return draw;
-  return `${btn('demoFill', '🧪 注入演练样本', disabled(!active || state.phase !== 'collect'))}
-    ${btn('resetActivity', '🔄 重置本页互动', disabled(!state.lecture.hasInteraction || !['slides','activity'].includes(state.lecture.mode)))}
-    ${draw}<div class="presenter-timer" role="group" aria-label="限时"><span>⏱ 限时</span>
-    ${btn('timer60','60s')}${btn('timer90','90s')}${btn('timerClear','清除',disabled(!state.timer))}</div>`;
+  const showRehearsal = Boolean(prefs?.showRehearsalTools || demonstration);
+  return `${showRehearsal ? btn('demoFill', '🧪 模拟作答', disabled(!active || state.phase !== 'collect')) +
+    btn('resetActivity', '🔄 重置本页互动', disabled(!state.lecture.hasInteraction || !['slides','activity'].includes(state.lecture.mode))) : ''}
+    ${draw}<div class="presenter-timer" role="group" aria-label="限时"><span>⏱ 倒计时</span>
+    ${btn('timer60','60秒')}${btn('timer90','90秒')}${btn('timerClear','清除',disabled(!state.timer))}</div>`;
 }
 
 function readPageMarks(storageName, key) {
@@ -379,19 +420,27 @@ function buildPlayer(root, ctx, role, key, notesOpen, previous) {
   const teacher = role === 'teacher', student = role === 'student', stage = role === 'stage';
   const entry = {key, ctx, role, drafts:new Map()};
   players.set(root, entry);
+  const roleBadge = stage ? '<span class="surface-role-badge surface-role-badge--stage">投影端</span>'
+    : student ? '<span class="surface-role-badge surface-role-badge--student">学生端</span>'
+    : remote ? '<span class="surface-role-badge">手机遥控</span>'
+    : '<span class="surface-role-badge surface-role-badge--console">控制台</span>';
+  const showRehearsalInBar = Boolean(ctx.prefs?.showRehearsalTools || ctx.demonstration);
   root.innerHTML = `<section data-native-player class="native-player native-player--${role}${remote ? ' native-player--remote' : ''}">
-    <header class="native-player-bar"><div>
-      ${stage ? '' : '<b>'+renderRichMathHtml(lecture.title)+'</b>'}
-      <p>第 ${lecture.index+1} / ${lecture.total} 页${ctx.demonstration ? ' · 演示课堂' : ''}</p>
+    <header class="native-player-bar"><div class="native-player-title">
+      <div class="native-player-heading-row">${roleBadge}<b>${renderRichMathHtml(lecture.title)}</b></div>
+      <p>第 ${lecture.index+1} / ${lecture.total} 页${teacher && ctx.demonstration ? ' · 示范课模式' : ''}</p>
       ${remote ? '<h2 class="remote-page-title">'+renderRichMathHtml(lecture.filmstrip?.[lecture.index]?.title ?? '')+'</h2>' : ''}
     </div><div class="native-bar-actions"><output class="native-countdown" data-countdown aria-label="剩余时间" aria-live="off" hidden></output>
       ${teacher ? '<output class="native-draw-result" data-draw-result hidden></output>' : ''}
       ${remote ? '<span data-remote-status role="status"></span>' : teacher ?
         (ctx.toggleSplit ? btn('split', companionSwitchLabel, `aria-pressed="${ctx.split}" aria-keyshortcuts="S"`) : '') +
-        btn('stage','打开投影') + btn('invite','邀请学生') + `<details class="presenter-more"><summary>更多</summary><div>
-        ${ctx.remotePair ? btn('remote','手机遥控') : ''}${btn('fullscreen','全屏')}${btn('finish','结束上课')}</div></details>`
-      : stage ? btn('fullscreen','全屏') : ''}
+        btn('stage','投影端 ↗') + btn('invite','课堂码') + `<details class="presenter-more"><summary>更多</summary><div>
+        ${ctx.remotePair ? btn('remote','手机遥控配对') : ''}
+        ${!showRehearsalInBar ? btn('demoFill','🧪 演练：模拟作答') + btn('resetActivity','🔄 重置本页互动') : ''}
+        ${btn('fullscreen','全屏显示')}${btn('finish','结束本节课')}</div></details>`
+      : stage ? btn('invite','扫码加入') + btn('fullscreen','全屏') : ''}
     </div></header>
+    ${remote ? '' : '<div class="chapter-rail" data-chapter-rail role="progressbar" aria-label="课程进度" aria-valuemin="1" aria-valuemax="' + lecture.total + '" aria-valuenow="' + (lecture.index+1) + '"></div>'}
     ${remote ? `<section class="remote-brief"><div class="remote-metrics">
         <span><b data-remote-responses>0</b> 本轮作答</span><span><b data-remote-muddy>0</b> 🙋 本页存疑</span></div>
         <article class="remote-notes" data-speaker-card><h3>🗒 讲者提词</h3><p data-speaker-content></p>${privateTeachingTools()}</article></section>` : ''}
@@ -401,14 +450,14 @@ function buildPlayer(root, ctx, role, key, notesOpen, previous) {
     ${teacher ? `<footer class="presenter-dock"><div class="presenter-pager">
       ${btn('previous',remote ? '◀ 上一页' : '上一页',disabled(lecture.index === 0))}
       ${remote ? '' : `<select data-lecture-page aria-label="跳转到课件页">
-        ${Array.from({length:lecture.total}, (_, i) => `<option value="${i}" ${i === lecture.index ? 'selected' : ''}>第 ${i+1} 页${lecture.filmstrip?.[i]?.activityId ? ' · 互动' : ''}</option>`).join('')}</select>`}
+        ${Array.from({length:lecture.total}, (_, i) => `<option value="${i}" ${i === lecture.index ? 'selected' : ''}>第 ${i+1} 页${lecture.filmstrip?.[i]?.activityId ? ' · 含互动' : ''}</option>`).join('')}</select>`}
       ${btn('next',remote ? '下一页 ▶' : '下一页',disabled(lecture.index === lecture.total-1))}
     </div><div class="presenter-controls" data-presenter-controls></div><div class="presenter-utility" data-presenter-tools></div>
-    ${remote ? '' : `<nav class="native-filmstrip" data-filmstrip aria-label="课件胶片条"></nav>
+    ${remote ? '' : `<nav class="native-filmstrip" data-filmstrip aria-label="页面缩略导览"></nav>
       <details class="native-speaker-notes" ${notesOpen ? 'open' : ''}><summary>🗒 讲者提词</summary><p data-speaker-content></p>${privateTeachingTools()}</details>`}</footer>` : ''}
     ${stage ? '<div class="stage-filmstrip" data-filmstrip aria-label="课件进度"></div>' : ''}
     ${student ? `<div class="native-slide-tools" data-slide-tools hidden>
-      ${btn('bookmark','⭐ 待复习','aria-pressed="false"')}${btn('slidePulse','🙋 本页有疑问','aria-pressed="false"')}
+      ${btn('bookmark','⭐ 标记待复习','aria-pressed="false"')}${btn('slidePulse','🙋 本页没听懂','aria-pressed="false"')}
     </div><div data-takeaway-drawer></div>` : ''}</section>`;
   entry.shell = root.firstElementChild;
   entry.widget = entry.shell.querySelector('[data-inline-widget]');
@@ -549,15 +598,37 @@ function handlePlayerClick(root, entry, event) {
 }
 
 function paintFilmstrip(entry) {
-  const strip = entry.shell.querySelector('[data-filmstrip]');
-  if (!strip) return;
   const {state, esc:e} = entry.ctx;
   const completed = new Set(lectureTakeaways(state).map(card => card.pageNumber));
   const items = state.lecture.filmstrip ?? [];
+  const rail = entry.shell.querySelector('[data-chapter-rail]');
+  if (rail && items.length) {
+    const railHtml = items.map(({pageNumber, activityId, title}, index) => {
+      const cls = [
+        'chapter-seg',
+        index < state.lecture.index ? 'is-past' : '',
+        index === state.lecture.index ? 'is-current' : '',
+        completed.has(pageNumber) ? 'is-done' : '',
+        activityId ? 'has-activity' : '',
+      ].filter(Boolean).join(' ');
+      const tip = `第 ${pageNumber} 页${title ? ' · ' + title : ''}${activityId ? '（互动）' : ''}`;
+      if (entry.role === 'teacher') {
+        return `<button type="button" class="${cls}" data-inline-action="jump" data-page-index="${index}" title="${e(tip)}" aria-label="${e(tip)}"${index === state.lecture.index ? ' aria-current="page"' : ''}></button>`;
+      }
+      return `<span class="${cls}" title="${e(tip)}"></span>`;
+    }).join('');
+    if (entry.railHtml !== railHtml) {
+      entry.railHtml = railHtml;
+      rail.innerHTML = railHtml;
+      rail.setAttribute('aria-valuenow', String(state.lecture.index + 1));
+    }
+  }
+  const strip = entry.shell.querySelector('[data-filmstrip]');
+  if (!strip) return;
   const html = items.map(({pageNumber, activityId, muddyCount, title}, index) => {
     const label = names[activityId] ?? '讲授';
     const done = completed.has(pageNumber);
-    const warning = muddyCount ? `<em aria-label="${muddyCount} 人存疑">?${muddyCount}</em>` : '';
+    const warning = entry.role === 'teacher' && muddyCount ? `<em aria-label="${muddyCount} 人存疑">?${muddyCount}</em>` : '';
     const status = done ? '<i aria-label="已完成">✓</i>' : '';
     const current = index === state.lecture.index ? ' aria-current="page"' : '';
     const detail = `<b>${pageNumber}</b><small>${label}</small>${status || warning ? '<span>'+status+warning+'</span>' : ''}`;
@@ -725,7 +796,7 @@ function renderPlayer(root, ctx, role) {
       controls.innerHTML = html;
     }
     const utility = shell.querySelector('[data-presenter-tools]');
-    const tools = presenterTools(state, active, remote);
+    const tools = presenterTools(entry, active, remote);
     if (tools !== entry.toolsHtml) {
       entry.toolsHtml = tools;
       utility.innerHTML = tools;
@@ -794,7 +865,7 @@ function paintInteraction(host, entry, role) {
   const reasonOpen = host.querySelector('[data-extra-reason]')?.open || focusName === 'reason';
   const stepFault = lesson.activityId === 'step-fault@1';
   const visibleResults = role === 'teacher' && !collecting ? projectRoom(state,'stage') : state;
-  host.querySelector('.inline-heading b').textContent = `${phaseNames[state.phase]} · R${state.round}`;
+  host.querySelector('.inline-heading b').textContent = friendlyRoundTag(state.phase, state.round);
   host.querySelector('.inline-prompt').innerHTML = renderRichMathHtml(state.revisionPrompt ?? lesson.prompt);
   if (!retained) {
     entry.moduleDispose?.();
@@ -802,15 +873,15 @@ function paintInteraction(host, entry, role) {
     entry.moduleDispose = bindModule(moduleHost, lesson, {command:entry.execute});
   }
   host.querySelector('[data-inline-body]').innerHTML = `
-    ${!student && collecting && !stepFault ? '<div class="inline-choice-list">'+lesson.options.map(o => '<div><b>'+e(o.id)+'</b> '+renderRichMathHtml(o.label)+'</div>').join('')+'</div>' : ''}
+    ${!student && collecting && !stepFault ? '<div class="inline-choice-list">'+lesson.options.map(o => '<div><b>'+e(friendlyOptionId(o.id, stepFault))+'</b> '+renderRichMathHtml(o.label)+'</div>').join('')+'</div>' : ''}
     ${student && collecting ? participant ? `<form data-inline-response><div class="inline-options">${stepFault ? '' : lesson.options.map(o =>
       `<label><input type="radio" name="optionId" value="${e(o.id)}" ${draft.optionId === o.id ? 'checked' : ''} required><span>${renderRichMathHtml(o.label)}</span></label>`).join('')}</div>
-      ${reasons.length ? `<div class="inline-capsules" aria-label="选择理由">${reasons.map((reason,i) => `<button type="button" data-reason="${i}" aria-pressed="${draft.reason === reason}">${renderRichMathHtml(reason)}</button>`).join('')}</div>` : ''}
-      <details data-extra-reason ${reasonOpen || !reasons.length ? 'open' : ''}><summary>补充理由</summary><label class="inline-reason"><span class="visually-hidden">你的理由</span><textarea name="reason" rows="2" maxlength="1000">${e(draft.reason)}</textarea></label></details>
-      <button class="inline-submit">${mine ? '更新答案' : '提交'}</button>${mine ? '<p class="inline-submitted">已提交，公布前可修改。</p>' : ''}</form>`
-      : `<form data-inline-join><label>课堂显示名<input name="name" value="${e(draft.name)}" required maxlength="48" autocomplete="nickname"></label><button class="inline-submit">加入并作答</button></form>` : ''}
-    ${student && collecting ? '' : inlineResultsHtml(visibleResults,e,entry.excerptOption)}
-    ${student && !collecting && mine ? '<p class="inline-my-answer">我的答案 · '+e(mine.optionId)+' · '+renderRichMathHtml(mine.reason)+'</p>' : ''}
+      ${reasons.length ? `<div class="inline-capsules" aria-label="快捷理由">${reasons.map((reason,i) => `<button type="button" data-reason="${i}" aria-pressed="${draft.reason === reason}">${renderRichMathHtml(reason)}</button>`).join('')}</div>` : ''}
+      <details data-extra-reason ${reasonOpen || !reasons.length ? 'open' : ''}><summary>补充我的理由（可选）</summary><label class="inline-reason"><span class="visually-hidden">你的理由</span><textarea name="reason" rows="2" maxlength="1000" placeholder="写一句支持你选择的理由…">${e(draft.reason)}</textarea></label></details>
+      <button class="inline-submit">${mine ? '修改并重新提交' : '提交答案'}</button>${mine ? '<p class="inline-submitted">已提交，老师公布前都可以修改。</p>' : ''}</form>`
+      : `<form data-inline-join><label>输入你的姓名或昵称<input name="name" value="${e(draft.name)}" required maxlength="48" autocomplete="nickname" placeholder="例如：张同学"></label><button class="inline-submit">加入课堂并答题</button></form>` : ''}
+    ${student && collecting ? '' : inlineResultsHtml(visibleResults,e,entry.excerptOption,role)}
+    ${student && !collecting && mine ? '<p class="inline-my-answer">我的作答 · '+e(friendlyOptionId(mine.optionId, stepFault))+(mine.reason ? ' · '+renderRichMathHtml(mine.reason) : '')+'</p>' : ''}
     ${state.decision ? '<p class="inline-branch">讨论方向 · '+renderRichMathHtml(state.decision.title)+'</p>' : ''}`;
 
   host.querySelectorAll('[data-step-select]').forEach(button => button.onclick = () => {
