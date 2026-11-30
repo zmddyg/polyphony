@@ -492,7 +492,7 @@ export function renderMaterialWorkspace(root, ctx) {
       </header>
       ${adaptationPanel(material, result)}
       ${workspace.message ? '<p class="prep-note">' + e(workspace.message) + '</p>' : ''}
-      ${receiptDetails(result)}
+      <div data-prep-receipt>${receiptDetails(result)}</div>
       <div class="prep-preview-grid">
         <nav class="prep-page-list" aria-label="课件页">${entries.map(({page: original, supplement: extension}, i) =>
           `<button type="button" data-page="${i}" ${extension ? 'data-supplemental' : ''} aria-current="${i === index ? 'page' : 'false'}" ${busy ? 'disabled' : ''}>
@@ -845,9 +845,13 @@ export function renderMaterialWorkspace(root, ctx) {
     if (resume) resume.onclick = () => void task('正在打开上次备课…', () => openVersion(recent.versionId));
   }
 
+  function wireReceipt() {
+    root.querySelectorAll('[data-receipt]').forEach(button=>button.onclick=()=>{const dialog=ctx.configureReceipt?.();if(dialog)return;const d=document.createElement('dialog');d.className='overlay-dialog';d.innerHTML='<h2>备课生成记录</h2><pre>'+e(JSON.stringify(workspace.result?.harnessReceipt ?? receipt,null,2))+'</pre><button type="button">关闭</button>';root.append(d);d.querySelector('button').onclick=()=>d.remove();d.addEventListener('cancel',()=>d.remove());d.showModal();});
+  }
+
   function wire() {
     wireLibrary();
-    root.querySelectorAll('[data-receipt]').forEach(button=>button.onclick=()=>{const dialog=ctx.configureReceipt?.();if(dialog)return;const d=document.createElement('dialog');d.className='overlay-dialog';d.innerHTML='<h2>备课生成记录</h2><pre>'+e(JSON.stringify(workspace.result?.harnessReceipt ?? receipt,null,2))+'</pre><button type="button">关闭</button>';root.append(d);d.querySelector('button').onclick=()=>d.remove();d.addEventListener('cancel',()=>d.remove());d.showModal();});
+    wireReceipt();
     const click = (selector, action) => root.querySelector(selector)?.addEventListener('click', action);
     click('[data-agent-preview-slot]', event => {
       const button = event.target.closest('[data-agent-preview-page]');
@@ -984,11 +988,26 @@ export function renderMaterialWorkspace(root, ctx) {
     };
   }
 
+  function onPrefs(event) {
+    const previouslyAdvanced = Boolean(ctx.prefs?.showAdvancedPrepLogs);
+    ctx.prefs = { ...event.detail };
+    const showAdvanced = Boolean(ctx.prefs.showAdvancedPrepLogs);
+    root.querySelector('.v4-author-grid')?.classList.toggle('is-clean-prep', !showAdvanced);
+    const panel = root.querySelector('[data-harness-panel]');
+    if (panel) panel.hidden = !showAdvanced;
+    const receiptSlot = root.querySelector('[data-prep-receipt]');
+    if (receiptSlot && previouslyAdvanced !== showAdvanced) {
+      receiptSlot.innerHTML = receiptDetails(workspace.result);
+      wireReceipt();
+    }
+  }
+  window.addEventListener('polyphony:prefs', onPrefs);
   paint();
   void refreshLibrary().catch(()=>{});
   if(returnTarget?.versionId)void task('正在打开对应原页…',()=>openVersion(returnTarget.versionId,returnTarget.pageNumber));
   return () => {
     stopped = true;
+    window.removeEventListener('polyphony:prefs', onPrefs);
     activeWork?.abort();
     disposePreview?.();
     disposeEditor?.();

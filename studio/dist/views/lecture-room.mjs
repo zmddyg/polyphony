@@ -424,7 +424,6 @@ function buildPlayer(root, ctx, role, key, notesOpen, previous) {
     : student ? '<span class="surface-role-badge surface-role-badge--student">学生端</span>'
     : remote ? '<span class="surface-role-badge">手机遥控</span>'
     : '<span class="surface-role-badge surface-role-badge--console">控制台</span>';
-  const showRehearsalInBar = Boolean(ctx.prefs?.showRehearsalTools || ctx.demonstration);
   root.innerHTML = `<section data-native-player class="native-player native-player--${role}${remote ? ' native-player--remote' : ''}">
     <header class="native-player-bar"><div class="native-player-title">
       <div class="native-player-heading-row">${roleBadge}<b>${renderRichMathHtml(lecture.title)}</b></div>
@@ -436,7 +435,7 @@ function buildPlayer(root, ctx, role, key, notesOpen, previous) {
         (ctx.toggleSplit ? btn('split', companionSwitchLabel, `aria-pressed="${ctx.split}" aria-keyshortcuts="S"`) : '') +
         btn('stage','投影端 ↗') + btn('invite','课堂码') + `<details class="presenter-more"><summary>更多</summary><div>
         ${ctx.remotePair ? btn('remote','手机遥控配对') : ''}
-        ${!showRehearsalInBar ? btn('demoFill','🧪 演练：模拟作答') + btn('resetActivity','🔄 重置本页互动') : ''}
+        <span data-presenter-more-rehearsal></span>
         ${btn('fullscreen','全屏显示')}${btn('finish','结束本节课')}</div></details>`
       : stage ? btn('invite','扫码加入') + btn('fullscreen','全屏') : ''}
     </div></header>
@@ -753,6 +752,17 @@ function renderPlayer(root, ctx, role) {
   shell.dataset.phase = state.phase;
   if (!remote) loadFrame(root, entry);
   if (teacher) {
+    const moreRehearsal = shell.querySelector('[data-presenter-more-rehearsal]');
+    if (moreRehearsal) {
+      const showRehearsalInBar = Boolean(ctx.prefs?.showRehearsalTools || ctx.demonstration);
+      const html = showRehearsalInBar ? '' :
+        btn('demoFill', '🧪 演练：模拟作答', disabled(!active || state.phase !== 'collect')) +
+        btn('resetActivity', '🔄 重置本页互动', disabled(!lecture.hasInteraction || !['slides','activity'].includes(lecture.mode)));
+      if (entry.moreRehearsalHtml !== html) {
+        entry.moreRehearsalHtml = html;
+        moreRehearsal.innerHTML = html;
+      }
+    }
     shell.querySelector('[data-inline-action=split]')?.setAttribute('aria-pressed', String(ctx.split));
     paintPrivateTeachingTools(entry);
     const winner = shell.querySelector('[data-draw-result]');

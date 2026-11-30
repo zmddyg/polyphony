@@ -42,9 +42,10 @@ function setPrefs(patch) {
   uiPrefs = { ...getPrefs(), ...patch };
   writeStorage(PREFS_KEY, uiPrefs);
   document.documentElement.classList.toggle('still', Boolean(uiPrefs.reducedMotion));
+  window.dispatchEvent(new CustomEvent('polyphony:prefs', { detail: { ...uiPrefs } }));
   if (session && roleFor(view) === 'teacher') {
     paintShellStatus();
-    if (view === 'materials' || view === 'desk') paintPage();
+    if (view === 'desk') paintPage();
   }
   return uiPrefs;
 }
@@ -357,6 +358,14 @@ function navLink(name, glyph) {
 }
 
 function paintShellStatus() {
+  const startFirst = '先在备课中心载入或生成课件并开始上课，再打开投影端/学生端';
+  for (const [selector, title] of [['[data-projector]', '在新窗口打开教室投影大屏'], ['[data-student]', '在新窗口打开学生手机端']]) {
+    const button = app.querySelector(selector);
+    if (button) {
+      button.disabled = !classroomStarted;
+      button.title = classroomStarted ? title : startFirst;
+    }
+  }
   const capsule = app.querySelector('[data-api-status]');
   const summary = session.providerSummary;
   if (capsule) capsule.textContent = summary?.configured ? (summary.model ?? '已连接 AI 模型') :
@@ -422,10 +431,6 @@ function settingsDialog() {
   dialog.querySelectorAll('[data-pref]').forEach(input => {
     input.onchange = () => {
       setPrefs({ [input.dataset.pref]: input.checked });
-      if (view === 'materials') {
-        clearPage();
-        paintPage();
-      }
       toast('设置已更新');
     };
   });
@@ -465,8 +470,8 @@ function paintShell() {
       </div>
       <nav class="surface-switcher" aria-label="三端视图切换">
         <button type="button" data-surface-console aria-pressed="${isConsole}">${icon('desk',15)}<span>控制台</span></button>
-        <button type="button" data-projector title="在新窗口打开教室投影大屏">${icon('monitor',15)}<span>投影端</span>${icon('arrow-up-right',13)}</button>
-        <button type="button" data-student title="在新窗口打开学生手机端">${icon('smartphone',15)}<span>学生端</span>${icon('arrow-up-right',13)}</button>
+        <button type="button" data-projector ${classroomStarted ? '' : 'disabled'} title="${classroomStarted ? '在新窗口打开教室投影大屏' : '先在备课中心载入或生成课件并开始上课，再打开投影端/学生端'}">${icon('monitor',15)}<span>投影端</span>${icon('arrow-up-right',13)}</button>
+        <button type="button" data-student ${classroomStarted ? '' : 'disabled'} title="${classroomStarted ? '在新窗口打开学生手机端' : '先在备课中心载入或生成课件并开始上课，再打开投影端/学生端'}">${icon('smartphone',15)}<span>学生端</span>${icon('arrow-up-right',13)}</button>
       </nav>
       <div class="shell-header-actions">
         <button type="button" class="shell-room-button" data-invite>${icon('scan',15)}<span>课堂码</span></button>
